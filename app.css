@@ -75,3 +75,17 @@ html{overflow-y:scroll;scroll-padding-top:calc(var(--head,0px) + 10px)}
 .freeze .tabs.sub{padding-top:0}
 @media(max-height:500px){.freeze{position:static}html{scroll-padding-top:0}}
 @media(max-width:600px){#rqTable .group th,#rqTable .group td{padding:9px 6px;font-size:12.5px;white-space:normal}}
+/* dropdown lists in the colours of the app instead of the browser's blue */
+@supports(appearance:base-select){
+select.in,select.in::picker(select){appearance:base-select}
+select.in{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.filters select.in{width:165px}#oeDate.in,#rqMode.in{width:200px}
+select.in::picker-icon{color:var(--teal);font-size:12px;transition:rotate .15s}select.in:open::picker-icon{rotate:180deg}
+select.in::picker(select){position-try-order:normal;margin:5px 0;padding:6px;max-height:320px;overflow:auto;background:#fff;color:var(--ink);border:1.5px solid var(--edge);border-radius:12px;box-shadow:0 14px 34px #004d4d33}
+select.in option{padding:10px 12px;border-radius:8px;font-size:15px;font-weight:500;cursor:pointer;outline:none}
+select.in option:checked{background:var(--tint2);color:var(--deep);font-weight:700}
+select.in option:is(:hover,:focus,:focus-visible){background:var(--teal);color:#fff}
+select.in:has(option:hover) option:not(:hover){background:none;color:var(--ink)}select.in:has(option:hover) option:checked:not(:hover){background:var(--tint2);color:var(--deep)}
+select.in option::checkmark{color:inherit}
+}
+@media(max-width:600px){.filters select.in,#oeDate.in,#rqMode.in{width:auto}}
