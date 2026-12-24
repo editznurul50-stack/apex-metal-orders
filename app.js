@@ -135,7 +135,7 @@ const rowsOf = {
     });
   }
 };
-const vouchers = rows => { const g = new Map(); rows.forEach(r => { const k = r.receive_date + '|' + r.voucher_no; (g.get(k) || g.set(k, { date: r.receive_date, no: r.voucher_no, rows: [] }).get(k)).rows.push(r); }); return [...g.values()].sort((a, b) => b.date.localeCompare(a.date) || natural(b.no, a.no)); };
+const vouchers = rows => { const g = new Map(); rows.forEach(r => { const k = r.receive_date + '|' + r.voucher_no; (g.get(k) || g.set(k, { date: r.receive_date, no: r.voucher_no, rows: [] }).get(k)).rows.push(r); }); g.forEach(v => v.rows.sort((a, b) => byCode(a.code, b.code))); return [...g.values()].sort((a, b) => b.date.localeCompare(a.date) || natural(b.no, a.no)); };
 const groups = rows => { const g = new Map(); rows.forEach(o => { const k = o.party_id; (g.get(k) || g.set(k, { marketer: o.marketer, party: o.party, rows: [] }).get(k)).rows.push(o); }); return [...g.values()].map(x => ({ ...x, qty: sum(x.rows, o => o.pend), value: x.rows.reduce((t, o) => t + o.value, 0) })).sort((a, b) => natural(a.marketer, b.marketer) || natural(a.party, b.party)); };
 const market = rows => { const g = new Map(); rows.forEach(o => { const x = g.get(o.product_id) || g.set(o.product_id, { code: o.code, name: o.name, qty: 0, value: 0, parties: new Set() }).get(o.product_id); x.qty = r3(x.qty + o.pend); x.value += o.value; x.parties.add(o.party_id); }); return [...g.values()].sort((a, b) => byCode(a.code, b.code)); };
 const val = rows => rows.reduce((t, o) => t + o.value, 0);
