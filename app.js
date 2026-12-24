@@ -189,19 +189,32 @@ const bills = rows => { const g = new Map(); rows.forEach(o => { const b = g.get
 const items = b => b.rows.length === b.all ? num(b.all) : `${num(b.rows.length)} of ${num(b.all)}`, many = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
 const notes = b => { const n = [...new Set(b.rows.map(o => o.note).filter(Boolean))]; return n.length === 1 ? note({ note: n[0] }) : n.length ? note({ note: n.length + ' notes' }) : ''; };
 const who1 = b => `${esc(b.party)}${notes(b)}<small class="under lines"><span>${dmy(b.date)}</span><span>${esc(b.marketer)}</span><span>Products: ${items(b)}</span></small>`; /* for narrow screens */
+/* order history: what one party ordered on all dates */
+const tally = rows => { const done = rows.filter(o => o.pend <= 0).length; return { n: rows.length, done, open: rows.length - done, qty: sum(rows, o => o.qty), del: sum(rows, o => o.del), pend: sum(rows, o => o.pend) }; };
+const histories = rows => { const g = new Map(); rows.forEach(o => { const b = g.get(o.party_id); if (b) b.push(o); else g.set(o.party_id, [o]); }); return [...g].map(([id, rows]) => ({ id, party: rows[0].party, marketer: rows[0].marketer, ...tally(rows) })).sort((a, b) => natural(a.marketer, b.marketer) || natural(a.party, b.party)); };
+const states = x => `<div class="states">${x.done ? `<span class="q g">${num(x.done)} COMPLETED</span>` : ''}${x.open ? `<span class="q p">${num(x.open)} PENDING</span>` : ''}</div>`;
+const tiles = x => [['Order Qty', num(x.qty), ''], ['Delivered', num(x.del), 'in'], ['Pending', num(x.pend), x.pend > 0 ? 'bad' : ''], ['Completed Products', `${num(x.done)} of ${num(x.n)}`, 'now']].map(([t, v, c]) => `<div class="tile ${c}"><small>${t}</small><b>${v}</b></div>`).join('');
+function historyWin() {
+  const rows = view().orders.filter(o => o.party_id === win.key).sort((a, b) => b.date.localeCompare(a.date) || byCode(a.code, b.code) || a.i - b.i); if (!rows.length) return false; const x = tally(rows);
+  $('winTitle').textContent = rows[0].party; $('winInfo').innerHTML = [['Marketer', rows[0].marketer], ['Orders', num(new Set(rows.map(o => o.bill)).size)], ['Products', num(x.n)], ['Last Delivery', dmy(last(rows)) || '-']].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('') + states(x);
+  $('winTiles').innerHTML = tiles(x); $('winTotal').hidden = true;
+  $('winTable').innerHTML = table('win', [['Order Date', 'l', o => dmy(o.date), 'nw'], ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'], ['Product Name', 'l', o => `${esc(o.name)}${note(o)}<small class="under">${dmy(o.date)}<br>Order ${num(o.qty)}<br>Delivered ${num(o.del)}</small>`], ['Order Qty', 'c', o => q(o.qty, 't')], ['Delivered', 'c', o => q(o.del, 'l')], ['Pending', 'c', o => q(o.pend, o.pend > 0 ? 'p' : 'l')], ['Last Delivery', 'c', o => dmy(last([o])) || none, 'nw'], ['Status', 'c', status]], rows, '');
+  return true;
+}
 /* the window of one order stays open while its products are changed, and shows every change */
 let win = null;
 function drawWin() {
-  if (!win) return; const all = view().bills.get(win.key); if (!all) return shutWin();
-  const [b] = bills(all), order = win.kind === 'order', d = $('win'), y = d.querySelector('.scroll')?.scrollTop || 0, code = ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'];
+  if (!win) return; const d = $('win'), y = d.querySelector('.scroll')?.scrollTop || 0, show = () => { if (!d.open) d.showModal(); d.querySelector('.scroll').scrollTop = y; }; $('winTable').dataset.kind = win.kind;
+  if (win.kind === 'history') return historyWin() ? show() : shutWin();
+  const all = view().bills.get(win.key); if (!all) return shutWin(); $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
+  const [b] = bills(all), order = win.kind === 'order', code = ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'];
   const name = more => ['Product Name', 'l', o => `${esc(o.name)}${order ? note(o) : ''}<small class="under">${more(o)}</small>`], qty = [['Order Qty', 'c', o => q(o.qty, 't')], [order ? 'Delivered' : 'Del Qty', 'c', o => q(o.del, 'l')], [order ? 'Pending' : 'Pend Qty', 'c', o => q(o.pend, o.pend > 0 ? 'p' : 'l')]], short = o => `Order ${num(o.qty)}<br>Delivered ${num(o.del)}`;
   $('winTitle').textContent = b.party; $('winInfo').innerHTML = [['Order Date', dmy(b.date)], ['Marketer', b.marketer], ['Products', num(b.all)], ...(order ? [] : [['Last Delivery', dmy(b.last) || '-']])].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('') + (order ? '' : `<div>${status(b)}</div>`);
-  $('winTable').dataset.kind = win.kind;
   $('winTable').innerHTML = table('win', order
     ? [code, name(o => `${short(o)}<br>Price ${num(o.price)}<br>Disc ${num(o.disc)}%<br>Value ${money(o.value)}`), ...qty, ['Price', 'c', o => num(o.price)], ['Disc %', 'c', o => `<span class="q l">${num(o.disc)}%</span>`], ['After Disc', 'c', o => money(o.after)], ['Pending Value', 'r', o => `<b>${money(o.value)}</b>`], ['Action', 'c', o => `<div class="row">${btn('EDIT', 'editOrder', o.id)}${btn('X', 'delOrder', o.id, 'red')}</div>`]]
     : [code, name(o => `${short(o)}${o.ds.length ? `<br>Last ${dmy(last([o]))}` : ''}`), ...qty, ['Last Delivery', 'c', o => dmy(last([o])) || none, 'nw'], ['Status', 'c', status], ['Action', 'c', o => btn('EDIT', 'editDelivery', o.id)]], b.rows, '');
   $('winTotal').innerHTML = `<span>Order Qty: ${num(b.qty)}</span><span>Delivered: ${num(b.del)}</span><span>Pending: ${num(b.pend)}</span>${order ? `<span>Pending Value: <b>${money(b.value)}</b></span>` : ''}`;
-  if (!d.open) d.showModal(); d.querySelector('.scroll').scrollTop = y;
+  show();
 }
 function shutWin() { win = null; if ($('win').open) $('win').close(); }
 
@@ -229,10 +242,11 @@ const draw = {
     const g = groups(r), n = limits.report || 40;
     $('repView').innerHTML = (g.length ? `<div class="total"><span>Total Pending Qty: ${num(sum(g, x => x.qty))}</span><span>Total Value: <b>${money(val(g))}</b></span></div>` : '<div class="card empty">No pending orders.</div>') + g.slice(0, n).map((x, i) => `<div class="group"><div class="gh"><div><small>Marketer</small><b>${esc(x.marketer)}</b></div><div><small>Party</small><b class="code">${esc(x.party)}</b></div><div class="r"><small>Total Value</small>${q(x.qty, 'p')} <b>${money(x.value)}</b></div></div>${table('g' + i, [['Date', 'l', o => dmy(o.date), 'nw'], ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`], ['Name', 'l', o => esc(o.name) + note(o)], ['Order Qty', 'c', o => q(o.pend, 'p')], ['Price', 'c', o => num(o.price)], ['Disc %', 'c', o => num(o.disc) + '%'], ['After Disc', 'c', o => money(o.after)], ['Total', 'r', o => `<b>${money(o.value)}</b>`]], x.rows, '')}</div>`).join('') + (g.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="report">SHOW MORE (${g.length - n} left)</button>` : '');
   },
+  /* one line for each party, marketer by marketer; its products are inside */
   history() {
-    const r = rowsOf.history();
-    $('hisTable').innerHTML = table('history', [['Date', 'l', o => dmy(o.date), 'nw'], ['Marketer Name', 'l', o => esc(o.marketer)], ['Party Name', 'l', o => esc(o.party) + note(o)], ['Product Code', 'l', o => `<span class="code">${esc(o.code)}</span>`], ['Product Name', 'l', o => esc(o.name)], ['Order Quantity', 'c', o => q(o.qty, 't')], ['Delivery Quantity', 'c', o => q(o.del, 'l')], ['Pending Quantity', 'c', o => q(o.pend, o.pend > 0 ? 'p' : 'l')], ['Status', 'c', status]], r, 'No orders yet.');
-    $('hisTotal').innerHTML = `<span>Total Order: ${num(sum(r, o => o.qty))} | Total Delivery: ${num(sum(r, o => o.del))} | Total Pending: ${num(sum(r, o => o.pend))}</span><span>Records: ${num(r.length)}</span>`;
+    const r = rowsOf.history(), g = histories(r), all = tally(r);
+    $('hisCount').textContent = `${num(g.length)} ${g.length === 1 ? 'Party' : 'Parties'}, ${many(r.length, 'Product')}`; $('hisTiles').innerHTML = tiles(all);
+    $('hisTable').innerHTML = table('history', [['Party Name', 'l', x => `${esc(x.party)}<small class="under">${esc(x.marketer)}<br>Order ${num(x.qty)}<br>Delivered ${num(x.del)}<br>Pending ${num(x.pend)}</small>`], ['Marketer', 'l', x => esc(x.marketer)], ['Products', 'c', x => q(x.n, 'l')], ['Order Qty', 'c', x => q(x.qty, 't')], ['Delivered', 'c', x => q(x.del, 'l')], ['Pending', 'c', x => q(x.pend, x.pend > 0 ? 'p' : 'l')], ['Status', 'c', states], ['Action', 'c', x => btn('VIEW', 'viewHistory', x.id)]], g, 'No orders yet.');
   },
   inventory() {
     ['opening', 'receive', 'requisition', 'stock', 'movement'].forEach(i => $('inv-' + i).hidden = i !== inv);
@@ -344,7 +358,7 @@ const sure = (title, text, ok, f) => dialog(title, `<p class="muted">${text}</p>
 const order = id => view().orders.find(o => o.id === id);
 
 const act = {
-  update: () => location.reload(), close: shut, closeWin: shutWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); }, yesterday() { $('orderDate').value = yesterday(); render(); },
+  update: () => location.reload(), close: shut, closeWin: shutWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); }, yesterday() { $('orderDate').value = yesterday(); render(); },
   more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'receive' || k === 'rqParty' ? 40 : 200)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
@@ -584,6 +598,6 @@ async function enter(u) {
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe();
   } catch (e) { user = null; $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
-function leave() { closeMenu(); user = null; loaded = false; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTable', 'winTotal', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
+function leave() { closeMenu(); user = null; loaded = false; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
 sb.auth.onAuthStateChange((_, s) => setTimeout(() => s?.user ? enter(s.user) : leave(), 0));
 }

@@ -135,7 +135,7 @@ dialog.side::backdrop{background:#02201f66}
 .toast:popover-open{inset:auto auto 22px 50%;margin:0;border:0}
 dialog.win{width:min(1120px,calc(100vw - 24px));animation:drop .16s ease-out}.win .head{flex-wrap:nowrap}.win h2{font-size:19px;overflow-wrap:anywhere}
 .wininfo{display:flex;flex-wrap:wrap;gap:10px 34px;align-items:center;background:var(--tint);border:1.5px solid var(--line);border-radius:12px;padding:11px 16px;margin:16px 0 12px}.wininfo small{display:block;font-size:12.5px;color:var(--mute)}
-.win .scroll{max-height:max(200px,calc(90vh - 270px))}.win .total{justify-content:flex-start}.win .total span:nth-child(4){margin-left:auto}
+dialog.win[open]{display:flex;flex-direction:column}.win>*{flex:none}#winTable{flex:0 1 auto;min-height:170px;display:flex;flex-direction:column}#winTable .scroll{max-height:none;min-height:0}#winTable .more{flex:none}.win .total{justify-content:flex-start}.win .total span:nth-child(4){margin-left:auto}
 @media(prefers-reduced-motion:reduce){dialog.win{animation:none}}
 @media(max-width:600px){dialog.win{padding:16px}.wininfo{gap:8px 22px;padding:10px 12px}
 :is(#oeTable,#dlTable,#winTable) :is(th,td){padding:9px 7px;font-size:13px}:is(#oeTable,#dlTable,#winTable) .btn{padding:0 11px}:is(#oeTable,#dlTable,#winTable) .q{padding:3px 9px;font-size:13px}
@@ -145,3 +145,8 @@ dialog.win{width:min(1120px,calc(100vw - 24px));animation:drop .16s ease-out}.wi
 /* on a laptop the marketer of a delivery stands under the party and the last delivery date is in the window, so names have room */
 @media(min-width:601px) and (max-width:1560px){#dlTable .lines{display:block;margin-top:2px;font-size:13px;color:var(--mute)}#dlTable .lines span:not(:nth-child(2)),#dlTable :is(th,td):is(:nth-child(3),:nth-child(8)){display:none}#dlTable :is(th,td){padding-left:9px;padding-right:9px}}
 @media(max-width:600px){#winTable :is(th,td){padding:8px 5px}#winTable td .row{gap:4px}#winTable .btn{padding:0 10px}}
+/* order history, party by party */
+.tiles.gap{margin:14px 0 12px}.tiles.gap:empty{display:none}.states{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}.win .tile{padding:9px 14px}.win .tile b{font-size:21px}
+@media(max-width:600px){#hisTable :is(th,td){padding:9px 7px;font-size:13px}#hisTable .btn{padding:0 11px}#hisTable .q{padding:3px 9px;font-size:12px}#hisTable :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)){display:none}
+#winTable[data-kind=history] :is(th,td){display:table-cell}#winTable[data-kind=history] :is(th,td):is(:nth-child(1),:nth-child(4),:nth-child(5),:nth-child(7)){display:none}}
+@media(max-width:600px){.wininfo .states{display:none}.win .tiles{gap:8px}.win .tile{padding:6px 11px}.win .tile small{font-size:12px}.win .tile b{font-size:18px}}

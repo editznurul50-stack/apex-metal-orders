@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#004d4d">
 <title>APEX Metal Industries</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app.css?v=16956eafcc">
+<link rel="stylesheet" href="app.css?v=d6831d4a00">
 </head>
 <body>
 <div id="login" class="login" hidden>
@@ -105,7 +105,7 @@
 <section id="tab-history" hidden>
   <div class="card"><div class="g2"><label>Marketer Name<span class="combo"><input id="hMarketer" class="in" placeholder="All marketers"></span></label><label>Party Name<span class="combo"><input id="hParty" class="in" placeholder="All parties"></span></label></div>
   <div class="row mt"><button class="btn sm dark" data-act="clearHis">CLEAR FILTER</button><span class="grow"></span><button class="btn xl" data-xls="history">EXCEL</button><button class="btn pdf" data-pdf="history">PDF</button></div></div>
-  <div class="card"><div id="hisTable"></div><div id="hisTotal" class="total"></div></div>
+  <div class="card"><div class="head"><h2>Order History</h2><span id="hisCount" class="tag" role="status"></span></div><div id="hisTiles" class="tiles gap"></div><div id="hisTable"></div></div>
 </section>
 
 <section id="tab-inventory" hidden>
@@ -141,7 +141,7 @@
 </main>
 </div>
 
-<dialog id="win" class="win" aria-labelledby="winTitle"><div class="head"><h2 id="winTitle"></h2><button type="button" class="x" data-act="closeWin" aria-label="Close"></button></div><div id="winInfo" class="wininfo"></div><div id="winTable"></div><div id="winTotal" class="total"></div></dialog>
+<dialog id="win" class="win" aria-labelledby="winTitle"><div class="head"><h2 id="winTitle"></h2><button type="button" class="x" data-act="closeWin" aria-label="Close"></button></div><div id="winInfo" class="wininfo"></div><div id="winTiles" class="tiles gap"></div><div id="winTable"></div><div id="winTotal" class="total"></div></dialog>
 <dialog id="dlg"></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
 <input type="file" id="files" accept=".json,.txt,.xlsx" multiple hidden>
@@ -152,6 +152,6 @@
 <script src="reports.js?v=494cc5ca45"></script>
 <script src="oldapp.js?v=582011c7ab"></script>
 <script src="master.js?v=de20dd1bcb"></script>
-<script src="app.js?v=7cc690baa8"></script>
+<script src="app.js?v=9efb582560"></script>
 </body>
 </html>
