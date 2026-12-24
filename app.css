@@ -62,7 +62,7 @@ dialog .foot{display:flex;gap:10px;margin-top:20px}dialog .foot .btn{flex:1;bord
 .drow{display:grid;grid-template-columns:1.2fr 1fr auto;gap:8px;align-items:end;margin-top:8px}.drow label{margin:0}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:calc(100vw - 32px);background:var(--slate);color:#fff;border-radius:12px;padding:13px 20px;font-weight:600;z-index:99;box-shadow:0 10px 30px #0005}.toast.bad{background:var(--red)}
 .login{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#004d4d 0%,#008080 55%,#12a594 100%)}.loginbox{width:min(440px,100%);padding:28px;border:0;box-shadow:0 24px 70px #002f2f73}.loginbox .logo{background:var(--teal);color:#fff}.loginbox h1{color:var(--deep);font-size:19px}.loginbox .linkbtn{width:100%;margin-top:6px;font-size:14px}
-@media(min-width:1000px){.split{grid-template-columns:minmax(320px,1fr) minmax(0,2.6fr)}.split.even{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.thirds{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1000px){.split{grid-template-columns:minmax(320px,1fr) minmax(0,2.6fr)}.split.even{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.thirds{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}.thirds>.card{display:flex;flex-direction:column}.thirds .list{flex:1 1 620px;min-height:0;max-height:none}}
 @media(min-width:760px){.recv{grid-template-columns:160px 150px minmax(0,1fr) 120px auto}}
 @media(max-width:600px){.app{padding:8px}.card{padding:14px}.top{padding:14px}h1{font-size:18px}.filters select,.filters .in.auto{flex:1 1 130px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
