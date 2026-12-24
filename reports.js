@@ -15,7 +15,7 @@ window.Reports = (() => {
   const RED = ['Pending', 'Pend Qty', 'Requisition', 'Total Requisition'];
   const tone = (col, v) => typeof v === 'string' ? (/PENDING/.test(v) ? /COMPLETED/.test(v) ? ['92400E', 'FEF3C7'] : ['B91C1C', 'FEE2E2'] : /COMPLETED/.test(v) ? ['047857', 'D1FAE5'] : null) : v > 0 && RED.includes(col.h) ? ['B91C1C', 'FEE2E2'] : null;
   /* the same commas as the page, such as 1,73,668 */
-  const commas = v => { const a = Math.abs(v), whole = Number.isInteger(v) ? '' : '.00'; return (a >= 1e7 ? '##\\,##\\,##\\,##0' : a >= 1e5 ? '##\\,##\\,##0' : '#,##0') + whole; };
+  const commas = v => { const a = Math.abs(v), n = Math.min(4, (String(v).split('.')[1] || '').length), part = n ? '.' + '0'.repeat(n) : ''; return (a >= 1e7 ? '##\\,##\\,##\\,##0' : a >= 1e5 ? '##\\,##\\,##0' : '#,##0') + part; };
   const sums = s => s.total && !(s.bars && s.rows.length === 1); /* a group of one line needs no subtotal */
   const rgb = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
 
