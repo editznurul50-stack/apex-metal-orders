@@ -35,19 +35,33 @@ window.Reports = (() => {
     save(await wb.xlsx.writeBuffer(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', rep.file + '.xlsx');
   }
 
+  /* the top of every PDF looks like the top of the app: the white logo on the teal band */
+  let art; const looks = () => art ??= (async () => {
+    const i = new Image(); i.src = 'logo-white.svg'; await i.decode();
+    const draw = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); return c; };
+    const logo = draw(1418, 332, x => x.drawImage(i, 0, 0, 1418, 332)).toDataURL('image/png');
+    const band = draw(840, 96, x => { const g = x.createLinearGradient(0, 0, 840, 96); g.addColorStop(0, '#004d4d'); g.addColorStop(.55, '#008080'); g.addColorStop(1, '#12a594'); x.fillStyle = g; x.fillRect(0, 0, 840, 96); }).toDataURL('image/jpeg', .95);
+    return { logo, band };
+  })().catch(() => { art = null; return null; });
+
   async function pdf(rep) {
     await load('vendor/jspdf.umd.min.js'); await load('vendor/jspdf.plugin.autotable.min.js');
     const doc = new window.jspdf.jsPDF({ orientation: rep.landscape ? 'l' : 'p', unit: 'mm', format: 'a4', compress: true }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 8;
     const show = v => typeof v === 'number' ? v.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : String(v ?? '');
-    doc.setFillColor(0, 128, 128).rect(0, 0, W, 19, 'F').setTextColor(255).setFont('helvetica', 'bold').setFontSize(13);
-    doc.text('APEX METAL INDUSTRIES - ' + rep.title, M, 9); doc.setFont('helvetica', 'normal').setFontSize(9.5).text(rep.info || '', M, 15);
-    let y = 23;
+    const top = await looks(), B = 24; doc.setProperties({ title: 'APEX METAL INDUSTRIES - ' + rep.title });
+    doc.setFillColor(0, 128, 128).rect(0, 0, W, B, 'F');
+    if (top) doc.addImage(top.band, 'JPEG', 0, 0, W, B).addImage(top.logo, 'PNG', M, 4, 68.3, 16);
+    doc.setTextColor(255).setFont('helvetica', 'bold'); if (!top) doc.setFontSize(14).text('APEX METAL INDUSTRIES', M, 13.5);
+    doc.setFontSize(14).text(rep.title, W - M, 13.6, { align: 'right' });
+    let y = B + 4;
+    if (rep.info) { const t = doc.setFont('helvetica', 'normal').setFontSize(9.5).splitTextToSize(rep.info, W - 2 * M - 4), h = 3.4 + t.length * 4; doc.setFillColor(220, 247, 241).rect(0, B, W, h, 'F').setTextColor(18, 48, 47).text(t, M, B + 5); y = B + h + 4; }
     const base = { theme: 'grid', margin: { left: M, right: M, top: 10, bottom: 13 }, tableWidth: W - 2 * M };
     const bar = (text, rgb) => { if (y > H - 40) { doc.addPage(); y = 10; } doc.autoTable({ ...base, body: [[text]], startY: y, styles: { fillColor: rgb, textColor: 255, fontStyle: 'bold', fontSize: 10.5, cellPadding: 2.6, lineWidth: 0 } }); y = doc.lastAutoTable.finalY; };
     for (const p of rep.parts) {
       const tw = p.cols.reduce((t, c) => t + (c.w || 14), 0), ha = { l: 'left', c: 'center', r: 'right' };
       const columnStyles = Object.fromEntries(p.cols.map((c, i) => [i, { halign: ha[c.a || 'l'], cellWidth: (W - 2 * M) * (c.w || 14) / tw }]));
       p.sections.forEach(s => {
+        if (s.bars && y > 30 && y + s.bars.length * 9 + 24 > H - 13) { doc.addPage(); y = 10; } /* a name never stays alone at the foot of a page */
         (s.bars || []).forEach((b, i) => bar(b, i || s.bars.length === 1 ? [0, 110, 110] : [0, 128, 128]));
         const rows = s.rows.map(r => r.map(show)), last = s.total ? rows.push(s.total.map(show)) - 1 : -1;
         doc.autoTable({ ...base, head: [p.cols.map(c => c.h)], body: rows, startY: y, columnStyles,
