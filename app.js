@@ -369,7 +369,19 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.tab) { tab = d.tab; render(); } else if (d.inv) { inv = d.inv; render(); } else if (d.rv) { repView = d.rv; render(); } else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
 });
-document.addEventListener('submit', e => { e.preventDefault(); const f = e.target; if (f.id === 'fDlg') save(f, async () => { const m = await onSave(); shut(); return m; }); else save(f, forms[f.id]); });
+/* after every save the screen goes back to how it was: search boxes empty, full list, from the top */
+function home() {
+  const s = $('tab-' + tab); $$('input[type=search]', s).forEach(i => i.value = ''); limits = {}; changed();
+  setTimeout(() => {
+    $$('.list,.scroll', s).forEach(x => x.scrollTop = 0);
+    const first = $$('.list,.scroll,.group', s).find(x => x.offsetParent); if (first && first.getBoundingClientRect().top < 0) scrollBy(0, first.getBoundingClientRect().top - 70);
+  }, 80);
+}
+document.addEventListener('submit', e => {
+  e.preventDefault(); const f = e.target;
+  if (f.id === 'fDlg') save(f, async () => { const m = await onSave(); shut(); home(); return m; });
+  else save(f, async () => { const m = await forms[f.id](); if (m) home(); return m; });
+});
 document.addEventListener('input', e => { const f = e.target.dataset.f; if (f) { clearTimeout(pending); pending = setTimeout(() => draw[f](), e.target.type === 'search' ? 120 : 0); } });
 ['oQty', 'oPrice', 'oDisc'].forEach(i => $(i).addEventListener('input', orderInfo)); $('dProduct').addEventListener('change', () => { deliveryInfo(); if ($('dProduct').value) $('dQty').focus(); }); $('orderDate').addEventListener('change', render);
 $('oQty').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('oDisc').focus(); $('oDisc').select(); } });
