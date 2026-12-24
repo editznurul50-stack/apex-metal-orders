@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://kkdvbwsoqkfrgbwdxeyg.supabase.co wss://kkdvbwsoqkfrgbwdxeyg.supabase.co; form-action 'self'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#004d4d">
+<title>APEX Metal Industries</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <div class="card loginbox">
+    <div class="brand"><div class="logo">A</div><div><h1>APEX METAL INDUSTRIES</h1><p>Order, Delivery &amp; Inventory System</p></div></div>
+    <form id="fLogin">
+      <label>Email<input id="liEmail" class="in" type="email" autocomplete="username" required></label>
+      <label>Password<input id="liPass" class="in" type="password" autocomplete="current-password" required></label>
+      <p class="err" role="alert"></p>
+      <button class="btn wide">SIGN IN</button>
+      <button type="button" class="linkbtn" data-act="toSetup">First time here, or forgot your password?</button>
+    </form>
+    <form id="fSetup" hidden>
+      <p class="muted">Enter your one-time access code and choose a password.</p>
+      <label>Access code<input id="suCode" class="in" autocomplete="off" autocapitalize="characters" required></label>
+      <label>Email<input id="suEmail" class="in" type="email" autocomplete="username" required></label>
+      <label>New password (10 characters or more)<input id="suPass" class="in" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+      <label>Repeat password<input id="suPass2" class="in" type="password" autocomplete="new-password" required></label>
+      <p class="err" role="alert"></p>
+      <button class="btn wide">SAVE AND SIGN IN</button>
+      <button type="button" class="linkbtn" data-act="toLogin">Back to sign in</button>
+    </form>
+  </div>
+</div>
+
+<div id="app" class="app" hidden>
+<header class="top">
+  <div class="brand"><div class="logo">A</div><div><h1>APEX METAL INDUSTRIES</h1><p>Order, Delivery &amp; Inventory System</p></div></div>
+  <div class="row"><span id="loadStatus" class="pill glass" role="status">Loading...</span><button class="btn white" data-act="backupNow">BACKUP</button><button class="btn dark" data-act="pickFiles">RESTORE</button><button class="btn glass" data-act="account">ACCOUNT</button></div>
+</header>
+<nav id="tabs" class="tabs" aria-label="Sections">
+  <button data-tab="order">1. ORDER ENTRY</button><button data-tab="delivery">2. DELIVERY ENTRY</button><button data-tab="report">3. PENDING REPORT</button><button data-tab="history">4. ORDER HISTORY</button><button data-tab="inventory">5. INVENTORY</button><button data-tab="master">6. MASTER DATA</button><button data-tab="backup">7. BACKUP</button>
+</nav>
+
+<main>
+<section id="tab-order" hidden>
+  <div class="card bar"><b class="lbl">Order Date</b><input type="date" id="orderDate" class="in auto" aria-label="Order date"><button class="btn sm" data-act="today">TODAY</button><button class="btn sm dark" data-act="yesterday">YESTERDAY</button><span id="orderDateShow" class="tag"></span></div>
+  <div class="split">
+    <form class="card" id="fOrder">
+      <h2>Create New Order</h2>
+      <label>Marketer Name<span class="combo"><input id="oMarketer" class="in" placeholder="Type, then Arrow + Enter"></span></label>
+      <label>Party Name<span class="combo"><input id="oParty" class="in" placeholder="Type, then Arrow + Enter"></span></label>
+      <label>Product Code<span class="combo"><input id="oProduct" class="in" placeholder="Code or name, then Arrow + Enter"></span></label>
+      <div id="oInfo" class="info" hidden></div>
+      <div class="g3"><label>Price<input id="oPrice" class="in" type="number" inputmode="decimal" min="0" step="any"></label><label>Qty<input id="oQty" class="in" type="number" inputmode="decimal" min="0" step="any"></label><label>Disc %<input id="oDisc" class="in" type="number" inputmode="decimal" min="0" max="100" step="any" value="0"></label></div>
+      <label>Order Note / Offer (optional)<textarea id="oNote" class="in" rows="2" maxlength="2000"></textarea></label>
+      <div id="oCalc" class="calc" hidden></div>
+      <p class="err" role="alert"></p>
+      <button class="btn wide">ADD ORDER</button>
+    </form>
+    <div class="card">
+      <div class="head"><h2>Order List</h2><div class="row"><span id="oeCount" class="tag"></span><button class="btn xl" data-xls="orders">EXCEL</button><button class="btn pdf" data-pdf="orders">PDF</button></div></div>
+      <div class="filters"><input id="oeSearch" class="in grow" type="search" placeholder="Search Party / Product / Marketer" aria-label="Search orders" data-f="order"><select id="oeMarketer" class="in" aria-label="Marketer" data-f="order"></select><select id="oeDate" class="in" aria-label="Dates" data-f="order"><option value="all">All Dates</option><option value="selected">Selected Order Date</option><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="range">Date Range</option></select><select id="oeSort" class="in" aria-label="Sort" data-f="order"><option value="new">Newest First</option><option value="old">Oldest First</option><option value="party">Party A-Z</option><option value="qty">Qty High-Low</option><option value="value">Value High-Low</option></select><button class="btn sm dark" data-act="clearOe">CLEAR FILTER</button>
+      <span id="oeRange" class="row" hidden><b class="lbl">From</b><input type="date" id="oeFrom" class="in auto" aria-label="From" data-f="order"><b class="lbl">To</b><input type="date" id="oeTo" class="in auto" aria-label="To" data-f="order"></span></div>
+      <div id="oeTable"></div><div id="oeTotal" class="total"></div>
+      <h2 class="mt">Party Wise Summary</h2><div id="oeParty"></div>
+    </div>
+  </div>
+</section>
+
+<section id="tab-delivery" hidden>
+  <div class="split">
+    <form class="card" id="fDelivery">
+      <h2>Delivery Entry</h2>
+      <label>Delivery Date<input type="date" id="dDate" class="in" required></label>
+      <label>Marketer Name<span class="combo"><input id="dMarketer" class="in" placeholder="Type, then Arrow + Enter"></span></label>
+      <label>Party Name<span class="combo"><input id="dParty" class="in" placeholder="Type, then Arrow + Enter"></span></label>
+      <label>Pending Product<select id="dProduct" class="in"><option value="">Select a party first</option></select></label>
+      <div id="dInfo" class="info" hidden></div>
+      <label>Qty<input id="dQty" class="in" type="number" inputmode="decimal" min="0" step="any"></label>
+      <p class="err" role="alert"></p>
+      <button class="btn wide">CONFIRM</button>
+    </form>
+    <div class="card">
+      <div class="head"><h2>Delivery List</h2><div class="row"><span id="dlCount" class="tag"></span><button class="btn xl" data-xls="delivery">EXCEL</button><button class="btn pdf" data-pdf="delivery">PDF</button></div></div>
+      <div class="filters"><input id="dlSearch" class="in grow" type="search" placeholder="Search Party / Code / Product Name" aria-label="Search deliveries" data-f="delivery"><select id="dlStatus" class="in" aria-label="Status" data-f="delivery"><option value="">All Status</option><option value="p">PENDING</option><option value="c">COMPLETED</option></select><button class="btn sm dark" data-act="clearDl">CLEAR</button></div>
+      <div id="dlTable"></div>
+    </div>
+  </div>
+</section>
+
+<section id="tab-report" hidden>
+  <div class="card"><div class="g2"><label>Marketer Name<span class="combo"><input id="rMarketer" class="in" placeholder="All marketers"></span></label><label>Party Name<span class="combo"><input id="rParty" class="in" placeholder="All parties"></span></label></div>
+  <div class="row mt"><button class="btn seg" data-rv="grouped">1. MARKETER WISE PARTY WISE</button><button class="btn seg" data-rv="summary">2. ALL MARKET SUMMARY</button><span class="grow"></span><button class="btn sm dark" data-act="clearRep">CLEAR FILTER</button><button class="btn xl" data-xls="report">EXCEL</button><button class="btn pdf" data-pdf="report">PDF</button></div></div>
+  <div id="repView"></div>
+</section>
+
+<section id="tab-history" hidden>
+  <div class="card"><div class="g2"><label>Marketer Name<span class="combo"><input id="hMarketer" class="in" placeholder="All marketers"></span></label><label>Party Name<span class="combo"><input id="hParty" class="in" placeholder="All parties"></span></label></div>
+  <div class="row mt"><button class="btn sm dark" data-act="clearHis">CLEAR FILTER</button><span class="grow"></span><button class="btn xl" data-xls="history">EXCEL</button><button class="btn pdf" data-pdf="history">PDF</button></div></div>
+  <div class="card"><div id="hisTable"></div><div id="hisTotal" class="total"></div></div>
+</section>
+
+<section id="tab-inventory" hidden>
+  <div class="tabs sub"><button data-inv="opening">1. OPENING STOCK</button><button data-inv="receive">2. FINISH GOODS RECEIVE</button><button data-inv="requisition">3. PRODUCT REQUISITION</button><button data-inv="stock">4. STOCK REPORT</button></div>
+  <div class="card" id="inv-opening" hidden><div class="head"><h2>Opening Stock</h2><div class="row"><button class="btn sm" data-act="pickOpening">IMPORT EXCEL</button><button class="btn sm white" data-xls="template">TEMPLATE</button></div></div>
+    <p class="muted">Set the opening stock of each product here.</p><div class="filters"><input id="opSearch" class="in grow" type="search" placeholder="Search Code / Name" aria-label="Search products" data-f="inventory"></div><div id="opTable"></div></div>
+  <div id="inv-receive" hidden><form class="card" id="fReceive"><h2>Finish Goods Receive</h2><div class="recv"><label>Date<input type="date" id="fgDate" class="in" required></label><label>Voucher No<input id="fgVoucher" class="in" maxlength="60" autocomplete="off" required></label><label>Product Code<span class="combo"><input id="fgProduct" class="in" placeholder="Search code"></span></label><label>Qty<input id="fgQty" class="in" type="number" inputmode="decimal" min="0" step="any"></label><button class="btn">ADD RECEIVE</button></div><p class="err" role="alert"></p></form>
+    <div class="card"><div class="head"><h2>Receive List</h2><div class="row"><span id="fgCount" class="tag"></span><button class="btn xl" data-xls="receive">EXCEL</button><button class="btn pdf" data-pdf="receive">PDF</button></div></div><div class="filters"><b class="lbl">From</b><input type="date" id="fgFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="fgTo" class="in auto" aria-label="To" data-f="inventory"><input id="fgSearch" class="in grow" type="search" placeholder="Search Code / Name / Voucher" aria-label="Search receives" data-f="inventory"><button class="btn sm dark" data-act="clearFg">CLEAR</button></div><div id="fgList"></div></div></div>
+  <div class="card" id="inv-requisition" hidden><div class="head"><h2>Product Requisition</h2><div class="row"><button class="btn xl" data-xls="requisition">EXCEL</button><button class="btn pdf" data-pdf="requisition">PDF</button></div></div>
+    <p class="muted">Requisition is the pending order quantity minus the current stock. Leave the dates empty to count every pending order.</p>
+    <div class="filters"><b class="lbl">Order From</b><input type="date" id="rqFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="rqTo" class="in auto" aria-label="To" data-f="inventory"><input id="rqSearch" class="in grow" type="search" placeholder="Search Code / Name" aria-label="Search products" data-f="inventory"><select id="rqMode" class="in" aria-label="Filter" data-f="inventory"><option value="all">ALL PRODUCT</option><option value="only">REQUISITION ONLY</option></select><button class="btn sm dark" data-act="clearRq">CLEAR</button></div><div id="rqTable"></div></div>
+  <div class="card" id="inv-stock" hidden><div class="head"><h2>Stock Report</h2><div class="row"><button class="btn xl" data-xls="stock">EXCEL</button><button class="btn pdf" data-pdf="stock">PDF</button></div></div>
+    <div class="filters"><b class="lbl">From</b><input type="date" id="stFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="stTo" class="in auto" aria-label="To" data-f="inventory"><input id="stSearch" class="in grow" type="search" placeholder="Search Code / Product" aria-label="Search products" data-f="inventory"><button class="btn sm dark" data-act="clearSt">CLEAR</button></div><p id="stNote" class="muted"></p><div id="stTable"></div></div>
+</section>
+
+<section id="tab-master" hidden>
+  <div class="card head nomargin"><h2>Master Data</h2><div class="row"><button class="btn sm" data-act="pickMaster">IMPORT EXCEL</button><button class="btn xl" data-xls="master">EXCEL</button><button class="btn pdf" data-pdf="master">PDF</button></div></div>
+  <div class="thirds">
+    <div class="card"><form id="fMarketer"><h2>Add Marketer</h2><label>Marketer Name<input id="mkName" class="in" maxlength="200" required></label><p class="err" role="alert"></p><button class="btn wide">ADD MARKETER</button></form><p class="mt mt">Total: <b id="mkCount"></b></p><input id="mkSearch" class="in" type="search" placeholder="Search Marketer" aria-label="Search marketer" data-f="master"><div id="mkList" class="list"></div></div>
+    <div class="card"><form id="fParty"><h2>Add Party</h2><label>Marketer Name<span class="combo"><input id="paMarketer" class="in" placeholder="Type, then Arrow + Enter"></span></label><label>Party Name<input id="paName" class="in" maxlength="200" required></label><p class="err" role="alert"></p><button class="btn wide">ADD PARTY</button></form><p class="mt mt">Total: <b id="paCount"></b></p><input id="paSearch" class="in" type="search" placeholder="Search Party" aria-label="Search party" data-f="master"><div id="paList" class="list"></div></div>
+    <div class="card"><form id="fProduct"><h2>Add Product</h2><div class="g2"><label>Code<input id="prCode" class="in" maxlength="60" required></label><label>Price<input id="prPrice" class="in" type="number" inputmode="decimal" min="0" step="any" required></label></div><label>Name<input id="prName" class="in" maxlength="300" required></label><p class="err" role="alert"></p><button class="btn wide">ADD PRODUCT</button></form><p class="mt mt">Total: <b id="prCount"></b></p><input id="prSearch" class="in" type="search" placeholder="Search Code / Name" aria-label="Search product" data-f="master"><div id="prList" class="list"></div></div>
+  </div>
+</section>
+
+<section id="tab-backup" hidden>
+  <div class="split even">
+    <div class="card"><div class="head"><h2>Backups</h2><button class="btn" data-act="backupNow">BACKUP NOW</button></div>
+      <p class="muted">The server saves a full backup every night at 9:00 PM Bangladesh time, even when this app is closed. The last 30 are kept.</p>
+      <label class="check"><input type="checkbox" id="autoDl"> Also download each nightly backup to this computer when the app is open</label><div id="bkTable"></div></div>
+    <div><div class="card"><h2>Restore or import from files</h2><p class="muted">Choose an APEX backup file. To bring data from the old app, choose its backup file, its Finish Goods Excel and its Stock Report Excel together.</p><button class="btn mt" data-act="pickFiles">CHOOSE FILES</button></div>
+    <div class="card"><h2>Recent Activity</h2><div id="acTable"></div></div></div>
+  </div>
+</section>
+</main>
+</div>
+
+<dialog id="dlg"></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<input type="file" id="files" accept=".json,.txt,.xlsx" multiple hidden>
+<input type="file" id="fileOpening" accept=".xlsx" hidden>
+<input type="file" id="fileMaster" accept=".xlsx" hidden>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="reports.js"></script>
+<script src="oldapp.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

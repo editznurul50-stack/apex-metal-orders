@@ -1,0 +1,399 @@
+'use strict';
+/* never run inside another website's frame */
+if (window.top !== window.self) throw new Error('This page cannot be shown inside another page.');
+{
+/* ---------- small helpers ---------- */
+const $ = i => document.getElementById(i), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const p2 = n => String(n).padStart(2, '0'), iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+const today = () => iso(new Date()), yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return iso(d); };
+const dmy = s => s ? s.split('-').reverse().join('/') : '';
+const r3 = n => Math.round(n * 1000) / 1000, num = n => r3(+n || 0).toLocaleString('en-IN'), money = n => Math.round(+n || 0).toLocaleString('en-IN');
+const natural = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true, sensitivity: 'base' });
+const has = (q, ...v) => { q = q.trim().toLowerCase(); return !q || v.some(x => String(x ?? '').toLowerCase().includes(q)); };
+const sum = (a, f) => r3(a.reduce((t, x) => t + f(x), 0)), nq = i => parseFloat($(i).value);
+const keep = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+let toastTimer;
+function toast(t, bad) { const e = $('toast'); e.textContent = t; e.className = 'toast' + (bad ? ' bad' : ''); e.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => e.hidden = true, bad ? 7000 : 3200); }
+function why(e) {
+  const m = e?.message || String(e);
+  if (e?.code === '23505') return 'This is already on the list.';
+  if (e?.code === '23503') return 'This is used in orders or stock entries, so it cannot be deleted.';
+  if (/fetch|network|load failed/i.test(m)) return 'No connection. Nothing was saved, so try again.';
+  if (e?.code === '42501' || /JWT|PGRST30/i.test(m + e?.code)) return 'Your sign-in has ended. Sign in again.';
+  return m;
+}
+
+/* ---------- data ---------- */
+const sb = supabase.createClient(APEX.url, APEX.key), TABLES = ['marketers', 'parties', 'products', 'orders', 'deliveries', 'receives'];
+const DB = Object.fromEntries(TABLES.map(t => [t, new Map()]));
+let V = null, tab = 'order', inv = 'opening', repView = 'grouped', user = null, backups = [], limits = {};
+const run = async q => { const { data, error } = await q; if (error) throw error; return data; };
+async function pages(t) {
+  const out = [];
+  for (let a = 0; ; a += 1000) { const d = await run(sb.from('apex_' + t).select('*').order('created_at').order('id').range(a, a + 999)); out.push(...d); if (d.length < 1000) return out; }
+}
+async function loadAll() {
+  const all = await Promise.all(TABLES.map(pages));
+  TABLES.forEach((t, i) => DB[t] = new Map(all[i].map(r => [r.id, r]))); changed();
+}
+const put = (t, rows) => { [].concat(rows).forEach(r => DB[t].set(r.id, r)); changed(); };
+const drop = (t, id) => { DB[t].delete(id); changed(); };
+let pending;
+function changed() { V = null; clearTimeout(pending); pending = setTimeout(render, 30); }
+
+/* everything the screens show is worked out here, once per change */
+function view() {
+  if (V) return V;
+  const done = new Map(), prods = new Map(), mk = [...DB.marketers.values()].sort((a, b) => natural(a.name, b.name));
+  DB.deliveries.forEach(d => { let a = done.get(d.order_id); if (!a) done.set(d.order_id, a = []); a.push(d); });
+  DB.products.forEach(p => prods.set(p.id, { ...p, price: +p.price, opening: +p.opening_qty, recv: [], out: [], pend: 0 }));
+  const parties = [...DB.parties.values()].map(p => ({ ...p, marketer: DB.marketers.get(p.marketer_id)?.name || '' })).sort((a, b) => natural(a.name, b.name));
+  const byParty = new Map(parties.map(p => [p.id, p]));
+  DB.receives.forEach(r => prods.get(r.product_id)?.recv.push(r));
+  const orders = [...DB.orders.values()].sort((a, b) => a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0).map((o, i) => {
+    const p = prods.get(o.product_id) || { code: '?', name: '?', out: [], pend: 0 }, pa = byParty.get(o.party_id) || { name: '?', marketer: '?' }, ds = done.get(o.id) || [];
+    const qty = +o.qty, del = sum(ds, d => +d.qty), pend = r3(qty - del), price = +o.price, disc = +o.discount_pct, after = price * (1 - disc / 100);
+    ds.forEach(d => p.out.push(d)); p.pend = r3(p.pend + pend);
+    return { id: o.id, i, date: o.order_date, party: pa.name, party_id: o.party_id, marketer: pa.marketer, marketer_id: pa.marketer_id, code: p.code, name: p.name, product_id: o.product_id, qty, del, pend, price, disc, after, value: pend * after, note: o.note, ds };
+  });
+  prods.forEach(p => p.stock = r3(p.opening + sum(p.recv, r => +r.qty) - sum(p.out, d => +d.qty)));
+  return V = { marketers: mk, parties, products: [...prods.values()].sort((a, b) => natural(a.code, b.code)), prods, orders };
+}
+
+/* ---------- search boxes with Arrow + Enter ---------- */
+const combos = {};
+function combo(id, { items, pick, clear }) {
+  const inp = $(id), ul = document.createElement('ul'); let list = [], at = 0, sel = null;
+  ul.hidden = true; ul.id = id + '-list'; ul.setAttribute('role', 'listbox'); inp.after(ul); inp.autocomplete = 'off'; inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-controls', ul.id); inp.setAttribute('aria-expanded', 'false');
+  const draw = () => { ul.innerHTML = list.map((x, i) => `<li role="option" data-i="${i}" aria-selected="${i === at}">${x.html || esc(x.label)}</li>`).join('') || '<li>Nothing found</li>'; ul.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); };
+  const open = all => { const q = all ? '' : inp.value; list = items().filter(x => has(q, x.label)).slice(0, 80); at = 0; ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); draw(); };
+  const shut = () => { ul.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
+  const choose = x => { sel = x; inp.value = x.label; shut(); pick?.(x); };
+  inp.addEventListener('focus', () => { inp.select(); open(true); }); inp.addEventListener('click', () => ul.hidden && open(true));
+  inp.addEventListener('input', () => { if (sel) { sel = null; clear?.(); } else if (!inp.value) clear?.(); open(); });
+  inp.addEventListener('blur', () => { shut(); if (!sel && inp.value) { const m = items().filter(x => x.label.toLowerCase() === inp.value.trim().toLowerCase()); if (m.length === 1) choose(m[0]); } });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (ul.hidden) return open(true); if (list.length) { at = (at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length; draw(); } }
+    else if (e.key === 'Enter') { e.preventDefault(); if (!ul.hidden && list[at]) choose(list[at]); }
+    else if (e.key === 'Escape') shut();
+  });
+  ul.addEventListener('mousedown', e => { e.preventDefault(); const li = e.target.closest('[data-i]'); if (li) choose(list[li.dataset.i]); });
+  return combos[id] = { get: () => sel, set: x => { sel = x; inp.value = x ? x.label : ''; }, el: inp };
+}
+const mkItems = () => view().marketers.map(m => ({ id: m.id, label: m.name }));
+const paItems = m => () => view().parties.filter(p => !m() || p.marketer_id === m().id).map(p => ({ id: p.id, label: p.name, html: `<b>${esc(p.name)}</b>${m() ? '' : ' ' + esc(p.marketer)}` }));
+const prItems = () => view().products.map(p => ({ id: p.id, label: `${p.code} - ${p.name}`, html: `<b>${esc(p.code)}</b> - ${esc(p.name)} - ${money(p.price)}` }));
+
+combo('oMarketer', { items: mkItems, pick: () => { combos.oParty.set(null); $('oParty').focus(); }, clear: () => combos.oParty.set(null) });
+combo('oParty', { items: paItems(() => combos.oMarketer.get()), pick: x => { const p = DB.parties.get(x.id); if (!combos.oMarketer.get()) combos.oMarketer.set(mkItems().find(m => m.id === p.marketer_id)); $('oProduct').focus(); } });
+combo('oProduct', { items: prItems, pick: x => { $('oPrice').value = +DB.products.get(x.id).price; orderInfo(); $('oQty').focus(); }, clear: orderInfo });
+combo('dMarketer', { items: mkItems, pick: () => { combos.dParty.set(null); pendingProducts(); $('dParty').focus(); }, clear: () => { combos.dParty.set(null); pendingProducts(); } });
+combo('dParty', { items: paItems(() => combos.dMarketer.get()), pick: x => { const p = DB.parties.get(x.id); if (!combos.dMarketer.get()) combos.dMarketer.set(mkItems().find(m => m.id === p.marketer_id)); pendingProducts(); draw.delivery(); $('dProduct').focus(); }, clear: () => { pendingProducts(); draw.delivery(); } });
+combo('rMarketer', { items: mkItems, pick: () => { combos.rParty.set(null); draw.report(); }, clear: () => { combos.rParty.set(null); draw.report(); } });
+combo('rParty', { items: paItems(() => combos.rMarketer.get()), pick: () => draw.report(), clear: () => draw.report() });
+combo('hMarketer', { items: mkItems, pick: () => { combos.hParty.set(null); draw.history(); }, clear: () => { combos.hParty.set(null); draw.history(); } });
+combo('hParty', { items: paItems(() => combos.hMarketer.get()), pick: () => draw.history(), clear: () => draw.history() });
+combo('fgProduct', { items: prItems, pick: () => $('fgQty').focus() });
+combo('paMarketer', { items: mkItems, pick: () => $('paName').focus() });
+
+/* ---------- tables ---------- */
+const q = (n, c) => `<span class="q ${c}">${num(n)}</span>`, note = o => o.note ? `<br><span class="note">${esc(o.note)}</span>` : '';
+const status = o => o.pend > 0 ? '<span class="q p">PENDING</span>' : '<span class="q g">COMPLETED</span>';
+const btn = (t, act, id, c = '') => `<button type="button" class="btn xs ${c}" data-act="${act}" data-id="${esc(id)}">${t}</button>`;
+function table(key, cols, rows, empty) {
+  if (!rows.length) return `<p class="empty">${empty}</p>`;
+  const n = limits[key] || 200, a = c => ({ c: 'c', r: 'r' }[c[1]] || '');
+  return `<div class="scroll"><table><thead><tr>${cols.map(c => `<th class="${a(c)}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, n).map(r => `<tr>${cols.map(c => `<td class="${a(c)} ${c[3] || ''}">${c[2](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rows.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="${key}">SHOW MORE (${num(rows.length - n)} left)</button>` : ''}`;
+}
+
+/* ---------- filters: the same rows feed the screen, Excel and PDF ---------- */
+const pick = (m, p) => o => (!combos[m].get() || o.marketer_id === combos[m].get().id) && (!combos[p].get() || o.party_id === combos[p].get().id);
+const rowsOf = {
+  orders() {
+    const mode = $('oeDate').value, one = { selected: $('orderDate').value, today: today(), yesterday: yesterday() }[mode], a = one ?? (mode === 'range' ? $('oeFrom').value : ''), b = one ?? (mode === 'range' ? $('oeTo').value : ''), mk = $('oeMarketer').value, s = $('oeSearch').value;
+    const by = { new: (x, y) => y.i - x.i, old: (x, y) => x.i - y.i, party: (x, y) => natural(x.party, y.party) || y.i - x.i, qty: (x, y) => y.pend - x.pend, value: (x, y) => y.value - x.value }[$('oeSort').value];
+    return view().orders.filter(o => o.pend > 0 && (!mk || o.marketer_id === mk) && (!a || o.date >= a) && (!b || o.date <= b) && has(s, o.party, o.code, o.name, o.marketer)).sort(by);
+  },
+  delivery() { const p = combos.dParty.get(), s = $('dlStatus').value; return view().orders.filter(o => (!p || o.party_id === p.id) && (!s || (s === 'p') === (o.pend > 0)) && has($('dlSearch').value, o.party, o.code, o.name)).reverse(); },
+  report: () => view().orders.filter(o => o.pend > 0 && pick('rMarketer', 'rParty')(o)),
+  history: () => view().orders.filter(pick('hMarketer', 'hParty')).sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i),
+  receive() { const a = $('fgFrom').value, b = $('fgTo').value; return [...DB.receives.values()].map(r => ({ ...r, qty: +r.qty, code: DB.products.get(r.product_id)?.code || '?', name: DB.products.get(r.product_id)?.name || '?' })).filter(r => (!a || r.receive_date >= a) && (!b || r.receive_date <= b) && has($('fgSearch').value, r.code, r.name, r.voucher_no)); },
+  requisition() {
+    const a = $('rqFrom').value, b = $('rqTo').value, ord = new Map(); view().orders.forEach(o => { if (o.pend > 0 && (!a || o.date >= a) && (!b || o.date <= b)) ord.set(o.product_id, r3((ord.get(o.product_id) || 0) + o.pend)); });
+    return view().products.filter(p => has($('rqSearch').value, p.code, p.name)).map(p => { const t = ord.get(p.id) || 0; return { ...p, order: t, req: r3(Math.max(0, t - p.stock)) }; }).filter(p => $('rqMode').value === 'all' || p.req > 0);
+  },
+  stock() {
+    const a = $('stFrom').value, b = $('stTo').value || '9999', inn = (d, from, to) => d >= from && d <= to;
+    return view().products.filter(p => has($('stSearch').value, p.code, p.name)).map(p => {
+      const opening = r3(p.opening + (a ? sum(p.recv.filter(r => r.receive_date < a), r => +r.qty) - sum(p.out.filter(d => d.delivery_date < a), d => +d.qty) : 0));
+      const receive = sum(p.recv.filter(r => inn(r.receive_date, a, b)), r => +r.qty), delivery = sum(p.out.filter(d => inn(d.delivery_date, a, b)), d => +d.qty);
+      return { ...p, opening, receive, delivery, closing: r3(opening + receive - delivery) };
+    });
+  }
+};
+const vouchers = rows => { const g = new Map(); rows.forEach(r => { const k = r.receive_date + '|' + r.voucher_no; (g.get(k) || g.set(k, { date: r.receive_date, no: r.voucher_no, rows: [] }).get(k)).rows.push(r); }); return [...g.values()].sort((a, b) => b.date.localeCompare(a.date) || natural(b.no, a.no)); };
+const groups = rows => { const g = new Map(); rows.forEach(o => { const k = o.party_id; (g.get(k) || g.set(k, { marketer: o.marketer, party: o.party, rows: [] }).get(k)).rows.push(o); }); return [...g.values()].map(x => ({ ...x, qty: sum(x.rows, o => o.pend), value: x.rows.reduce((t, o) => t + o.value, 0) })).sort((a, b) => natural(a.marketer, b.marketer) || natural(a.party, b.party)); };
+const market = rows => { const g = new Map(); rows.forEach(o => { const x = g.get(o.product_id) || g.set(o.product_id, { code: o.code, name: o.name, qty: 0, value: 0, parties: new Set() }).get(o.product_id); x.qty = r3(x.qty + o.pend); x.value += o.value; x.parties.add(o.party_id); }); return [...g.values()].sort((a, b) => natural(a.code, b.code)); };
+const val = rows => rows.reduce((t, o) => t + o.value, 0);
+
+/* ---------- drawing ---------- */
+const draw = {
+  order() {
+    const cur = $('oeMarketer').value; $('oeMarketer').innerHTML = '<option value="">All Marketers</option>' + view().marketers.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join(''); $('oeMarketer').value = cur; if ($('oeMarketer').selectedIndex < 0) $('oeMarketer').value = '';
+    $('oeRange').hidden = $('oeDate').value !== 'range'; $('orderDateShow').textContent = $('orderDate').value ? 'Selected Date: ' + dmy($('orderDate').value) : '';
+    const r = rowsOf.orders();
+    $('oeCount').textContent = `${num(r.length)} Orders`;
+    $('oeTable').innerHTML = table('orders', [['Date', 'l', o => dmy(o.date), 'nw'], ['Party Name', 'l', o => esc(o.party) + note(o)], ['Product Code', 'l', o => `<span class="code">${esc(o.code)}</span>`], ['Order Qty', 'c', o => q(o.pend, 'p')], ['Price', 'c', o => num(o.price)], ['Disc %', 'c', o => `<span class="q l">${num(o.disc)}%</span>`], ['After Disc', 'c', o => money(o.after)], ['Total Value', 'r', o => `<b>${money(o.value)}</b>`], ['Action', 'c', o => `<div class="row">${btn('EDIT', 'editOrder', o.id)}${btn('X', 'delOrder', o.id, 'red')}</div>`]], r, 'No pending orders here.');
+    $('oeTotal').innerHTML = `<span>Total Order Qty: ${num(sum(r, o => o.pend))}</span><span>Total Value: <b>${money(val(r))}</b></span>`;
+    $('oeParty').innerHTML = '<br>' + table('oeParty', [['Marketer', 'l', g => esc(g.marketer)], ['Party Name', 'l', g => esc(g.party)], ['Items', 'c', g => g.rows.length], ['Order Qty', 'c', g => q(g.qty, 't')], ['Total Value', 'r', g => `<b>${money(g.value)}</b>`]], groups(r), 'No data.');
+    orderInfo();
+  },
+  delivery() {
+    const r = rowsOf.delivery(); $('dlCount').textContent = `${num(r.length)} Records`;
+    $('dlTable').innerHTML = table('delivery', [['Date', 'l', o => dmy(o.date), 'nw'], ['Party Name', 'l', o => esc(o.party)], ['Product Code', 'l', o => `<span class="code">${esc(o.code)}</span>`], ['Product Name', 'l', o => esc(o.name)], ['Order Qty', 'c', o => q(o.qty, 't')], ['Del Qty', 'c', o => q(o.del, 'l')], ['Pend Qty', 'c', o => q(o.pend, o.pend > 0 ? 'p' : 'l')], ['Last Delivery', 'c', o => dmy(o.ds.map(d => d.delivery_date).sort().at(-1)), 'nw'], ['Status', 'c', status], ['Action', 'c', o => btn('EDIT', 'editDelivery', o.id)]], r, 'No orders here.');
+    pendingProducts();
+  },
+  report() {
+    $$('[data-rv]').forEach(b => b.setAttribute('aria-pressed', b.dataset.rv === repView)); const r = rowsOf.report();
+    if (repView === 'summary') { const s = market(r); $('repView').innerHTML = `<div class="card"><h2>All Market Summary</h2><br>${table('summary', [['Code', 'l', x => `<span class="code">${esc(x.code)}</span>`], ['Name', 'l', x => esc(x.name)], ['Pend Qty', 'c', x => q(x.qty, 'p')], ['Parties', 'c', x => `${x.parties.size} Parties`], ['Total Value', 'r', x => `<b>${money(x.value)}</b>`]], s, 'No pending orders.')}<div class="total"><span>Total Models: ${s.length} | Qty: ${num(sum(s, x => x.qty))}</span><span>Value: <b>${money(val(s))}</b></span></div></div>`; return; }
+    const g = groups(r), n = limits.report || 40;
+    $('repView').innerHTML = (g.length ? `<div class="total"><span>Total Pending Qty: ${num(sum(g, x => x.qty))}</span><span>Total Value: <b>${money(val(g))}</b></span></div>` : '<div class="card empty">No pending orders.</div>') + g.slice(0, n).map((x, i) => `<div class="group"><div class="gh"><div><small>Marketer</small><b>${esc(x.marketer)}</b></div><div><small>Party</small><b class="code">${esc(x.party)}</b></div><div class="r"><small>Total Value</small>${q(x.qty, 'p')} <b>${money(x.value)}</b></div></div>${table('g' + i, [['Date', 'l', o => dmy(o.date), 'nw'], ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`], ['Name', 'l', o => esc(o.name) + note(o)], ['Order Qty', 'c', o => q(o.pend, 'p')], ['Price', 'c', o => num(o.price)], ['Disc %', 'c', o => num(o.disc) + '%'], ['After Disc', 'c', o => money(o.after)], ['Total', 'r', o => `<b>${money(o.value)}</b>`]], x.rows, '')}</div>`).join('') + (g.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="report">SHOW MORE (${g.length - n} left)</button>` : '');
+  },
+  history() {
+    const r = rowsOf.history();
+    $('hisTable').innerHTML = table('history', [['Date', 'l', o => dmy(o.date), 'nw'], ['Marketer Name', 'l', o => esc(o.marketer)], ['Party Name', 'l', o => esc(o.party) + note(o)], ['Product Code', 'l', o => `<span class="code">${esc(o.code)}</span>`], ['Product Name', 'l', o => esc(o.name)], ['Order Quantity', 'c', o => q(o.qty, 't')], ['Delivery Quantity', 'c', o => q(o.del, 'l')], ['Pending Quantity', 'c', o => q(o.pend, o.pend > 0 ? 'p' : 'l')], ['Status', 'c', status]], r, 'No orders yet.');
+    $('hisTotal').innerHTML = `<span>Total Order: ${num(sum(r, o => o.qty))} | Total Delivery: ${num(sum(r, o => o.del))} | Total Pending: ${num(sum(r, o => o.pend))}</span><span>Records: ${num(r.length)}</span>`;
+  },
+  inventory() {
+    $$('[data-inv]').forEach(b => { b.setAttribute('aria-current', b.dataset.inv === inv); $('inv-' + b.dataset.inv).hidden = b.dataset.inv !== inv; });
+    const code = p => `<span class="code">${esc(p.code)}</span>`;
+    if (inv === 'opening') $('opTable').innerHTML = table('opening', [['Product Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening Qty', 'c', p => q(p.opening, 'l')], ['Current Stock', 'c', p => q(p.stock, p.stock > 0 ? 't' : 'p')], ['Action', 'c', p => btn('EDIT', 'editOpening', p.id)]], view().products.filter(p => has($('opSearch').value, p.code, p.name)), 'No products yet. Add them in Master Data.');
+    if (inv === 'receive') {
+      const r = rowsOf.receive(), g = vouchers(r), n = limits.receive || 40; $('fgCount').textContent = `${num(r.length)} Items, ${num(sum(r, x => x.qty))} Pcs`;
+      $('fgList').innerHTML = g.slice(0, n).map((v, i) => `<div class="group voucher"><div class="gh"><b>${dmy(v.date)} | Voucher: ${esc(v.no)}</b><span class="q l">${v.rows.length} Items - ${num(sum(v.rows, x => x.qty))} Pcs</span></div>${table('v' + i, [['Code', 'l', code], ['Product', 'l', x => esc(x.name)], ['Qty', 'c', x => `<b>${num(x.qty)}</b>`], ['Action', 'c', x => `<div class="row">${btn('EDIT', 'editReceive', x.id)}${btn('X', 'delReceive', x.id, 'red')}</div>`]], v.rows, '')}</div>`).join('') + (g.length > n ? '<button type="button" class="btn sm more" data-act="more" data-id="receive">SHOW MORE</button>' : '') || '<p class="empty">No finish goods here.</p>';
+    }
+    if (inv === 'requisition') $('rqTable').innerHTML = table('requisition', [['SL', 'c', p => p.sl], ['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.stock, 'l')], ['Total Order', 'c', p => q(p.order, 'a')], ['Total Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], rowsOf.requisition().map((p, i) => ({ ...p, sl: i + 1 })), 'No products here.');
+    if (inv === 'stock') { $('stNote').textContent = $('stFrom').value || $('stTo').value ? 'Deliveries are counted on their delivery date.' : 'Showing all dates.'; $('stTable').innerHTML = table('stock', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening', 'c', p => num(p.opening)], ['Receive', 'c', p => q(p.receive, 'l')], ['Delivery', 'c', p => q(p.delivery, 'a')], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.'); }
+  },
+  master() {
+    const v = view(), item = (t, s, kind, id) => `<div><span><b>${esc(t)}</b>${s ? `<small>${esc(s)}</small>` : ''}</span><span class="row">${btn('EDIT', 'editMaster', kind + ':' + id)}${btn('DELETE', 'delMaster', kind + ':' + id, 'red')}</span></div>`;
+    const show = (el, rows, f, key) => { const n = limits[key] || 200; $(el).innerHTML = rows.slice(0, n).map(f).join('') + (rows.length > n ? `<div class="empty"><button type="button" class="btn xs" data-act="more" data-id="${key}">SHOW MORE</button></div>` : '') || '<div class="empty">Nothing here yet.</div>'; };
+    $('mkCount').textContent = v.marketers.length; $('paCount').textContent = v.parties.length; $('prCount').textContent = v.products.length;
+    show('mkList', v.marketers.filter(m => has($('mkSearch').value, m.name)), m => item(m.name, '', 'marketers', m.id), 'mk');
+    show('paList', v.parties.filter(p => has($('paSearch').value, p.name, p.marketer)), p => item(p.name, p.marketer, 'parties', p.id), 'pa');
+    show('prList', v.products.filter(p => has($('prSearch').value, p.code, p.name)), p => item(p.code + ' - ' + p.name, 'Price ' + num(p.price), 'products', p.id), 'pr');
+  },
+  async backup() {
+    $('autoDl').checked = autoDl();
+    try {
+      const [b, a] = await Promise.all([run(sb.from('apex_backups').select('id,created_at,kind,counts').order('created_at', { ascending: false }).limit(90)), run(sb.from('apex_activity').select('*').order('at', { ascending: false }).limit(60))]);
+      const when = s => new Date(s).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase(); backups = b;
+      $('bkTable').innerHTML = table('backups', [['Date', 'l', x => when(x.created_at), 'nw'], ['Type', 'l', x => ({ auto: 'Nightly', manual: 'By hand', 'before-restore': 'Before a restore' })[x.kind]], ['Orders', 'c', x => num(x.counts.orders)], ['Products', 'c', x => num(x.counts.products)], ['Action', 'c', x => `<div class="row">${btn('DOWNLOAD', 'dlBackup', x.id)}${btn('RESTORE', 'useBackup', x.id, 'red')}</div>`]], b, 'No backups yet. The first one is made tonight at 9:00 PM.');
+      const word = { insert: 'Added', update: 'Changed', delete: 'Deleted', restore: 'Restored' }, one = { marketers: 'marketer', parties: 'party', products: 'product', orders: 'order', deliveries: 'delivery', receives: 'finish goods' };
+      const what = x => { const r = x.after || x.before || {}, o = x.item === 'deliveries' ? DB.orders.get(r.order_id) : r, p = DB.products.get(o?.product_id)?.code; return [r.code || p, r.code ? r.name : r.name, r.qty != null && (x.action === 'update' && x.before?.qty !== x.after?.qty ? `Qty ${num(x.before.qty)} to ${num(r.qty)}` : `Qty ${num(r.qty)}`)].filter(Boolean).map(esc).join(', '); };
+      $('acTable').innerHTML = '<br>' + table('activity', [['Time', 'l', x => when(x.at), 'nw'], ['Action', 'l', x => `${word[x.action] || esc(x.action)} ${esc(one[x.item] || x.item)}`], ['Details', 'l', what]], a, 'Nothing yet.');
+    } catch (e) { $('bkTable').innerHTML = `<p class="err">${esc(why(e))}</p>`; }
+  }
+};
+function render() {
+  if (!user) return;
+  $$('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab)); $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + tab);
+  $('loadStatus').textContent = `${num(DB.products.size)} Products, ${num(DB.parties.size)} Parties, ${num(DB.orders.size)} Orders`;
+  draw[tab]();
+}
+
+/* ---------- order and delivery forms ---------- */
+function orderInfo() {
+  const x = combos.oProduct.get(), p = x && view().prods.get(x.id); $('oInfo').hidden = !p; $('oCalc').hidden = !p; if (!p) return;
+  $('oInfo').textContent = `Default Price: ${num(p.price)} | Stock: ${num(p.stock)} | Pending in other orders: ${num(p.pend)}`;
+  const price = nq('oPrice') || 0, after = price * (1 - (nq('oDisc') || 0) / 100);
+  $('oCalc').innerHTML = `<span>${price === p.price ? 'DEFAULT' : 'CUSTOM'} Price: ${num(price)}</span><span>After Disc: <b>${money(after)}</b></span><span>Total: <b>${money(after * (nq('oQty') || 0))}</b></span>`;
+}
+function pendingProducts() {
+  const s = $('dProduct'), cur = s.value, p = combos.dParty.get(), g = p ? market(view().orders.filter(o => o.party_id === p.id && o.pend > 0).map(o => ({ ...o }))) : [], ids = new Map(view().products.map(x => [x.code, x.id]));
+  s.innerHTML = `<option value="">${!p ? 'Select a party first' : g.length ? 'Select Product' : 'Nothing pending for this party'}</option>` + g.map(x => `<option value="${esc(ids.get(x.code))}">${esc(x.code)} - ${esc(x.name)} - Pending ${num(x.qty)}</option>`).join(''); s.value = cur; if (s.selectedIndex < 0) s.value = ''; deliveryInfo();
+}
+function deliveryInfo() {
+  const p = view().prods.get($('dProduct').value), pa = combos.dParty.get(); $('dInfo').hidden = !p || !pa; if (!p || !pa) return;
+  $('dInfo').textContent = `Pending: ${num(sum(view().orders.filter(o => o.party_id === pa.id && o.product_id === p.id), o => o.pend))} | Current Stock: ${num(p.stock)}`;
+}
+/* runs one save: button off while saving, message under the form if it fails */
+async function save(form, fn) {
+  const e = form.querySelector('.err'), b = form.querySelector('button.btn:not([type=button])'); if (b.disabled) return; e.textContent = ''; b.disabled = true;
+  try { const m = await fn(); if (m) toast(m); } catch (x) { e.textContent = why(x); } finally { b.disabled = false; }
+}
+const need = (ok, m, i) => { if (!ok) { if (i) $(i).focus(); throw new Error(m); } };
+const forms = {
+  fOrder: async () => {
+    const pa = combos.oParty.get(), pr = combos.oProduct.get(), qty = nq('oQty'), price = nq('oPrice'), disc = nq('oDisc') || 0;
+    need(combos.oMarketer.get(), 'Select a marketer.', 'oMarketer'); need(pa, 'Select a party.', 'oParty'); need(pr, 'Select a product.', 'oProduct'); need(qty > 0, 'Enter the quantity.', 'oQty'); need(price >= 0, 'Enter the price.', 'oPrice'); need(disc >= 0 && disc <= 100, 'Discount must be 0 to 100.', 'oDisc'); need($('orderDate').value, 'Select the order date.', 'orderDate');
+    put('orders', await run(sb.from('apex_orders').insert({ order_date: $('orderDate').value, party_id: pa.id, product_id: pr.id, qty, price, default_price: DB.products.get(pr.id).price, discount_pct: disc, note: $('oNote').value.trim() }).select()));
+    combos.oProduct.set(null); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); $('oDisc').value = 0; orderInfo(); $('oProduct').focus(); return 'Order added';
+  },
+  fDelivery: async () => {
+    const pa = combos.dParty.get(), pr = $('dProduct').value, qty = nq('dQty'), d = $('dDate').value;
+    need(pa, 'Select a party.', 'dParty'); need(pr, 'Select a pending product.', 'dProduct'); need(qty > 0, 'Enter the quantity.', 'dQty'); need(d <= today(), 'The delivery date is in the future.', 'dDate');
+    put('deliveries', await run(sb.rpc('apex_deliver', { p_party: pa.id, p_product: pr, p_qty: qty, p_date: d }))); $('dQty').value = ''; return 'Delivery saved';
+  },
+  fReceive: async () => {
+    const pr = combos.fgProduct.get(), qty = nq('fgQty'), d = $('fgDate').value;
+    need(pr, 'Select a product.', 'fgProduct'); need(qty > 0, 'Enter the quantity.', 'fgQty'); need(d <= today(), 'The date is in the future.', 'fgDate');
+    put('receives', await run(sb.from('apex_receives').insert({ receive_date: d, voucher_no: $('fgVoucher').value.trim(), product_id: pr.id, qty }).select())); combos.fgProduct.set(null); $('fgQty').value = ''; $('fgProduct').focus(); return 'Finish goods added';
+  },
+  fMarketer: async () => { put('marketers', await run(sb.from('apex_marketers').insert({ name: $('mkName').value.trim() }).select())); $('mkName').value = ''; return 'Marketer added'; },
+  fParty: async () => { const m = combos.paMarketer.get(); need(m, 'Select a marketer from the list.', 'paMarketer'); put('parties', await run(sb.from('apex_parties').insert({ marketer_id: m.id, name: $('paName').value.trim() }).select())); $('paName').value = ''; $('paName').focus(); return 'Party added'; },
+  fProduct: async () => { put('products', await run(sb.from('apex_products').insert({ code: $('prCode').value.trim(), name: $('prName').value.trim(), price: nq('prPrice') || 0 }).select())); ['prCode', 'prName', 'prPrice'].forEach(i => $(i).value = ''); $('prCode').focus(); return 'Product added'; },
+  fLogin: async () => { const { error } = await sb.auth.signInWithPassword({ email: $('liEmail').value.trim(), password: $('liPass').value }); if (error) throw new Error(/invalid/i.test(error.message) ? 'The email or password is not right.' : why(error)); $('liPass').value = ''; },
+  fSetup: async () => {
+    need($('suPass').value === $('suPass2').value, 'The two passwords are not the same.', 'suPass2'); const email = $('suEmail').value.trim(), password = $('suPass').value;
+    const r = await fetch(APEX.url + '/functions/v1/apex-setup', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APEX.key }, body: JSON.stringify({ code: $('suCode').value, email, password }) }), j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Something went wrong. Try again.');
+    const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; ['suCode', 'suPass', 'suPass2'].forEach(i => $(i).value = '');
+  }
+};
+
+/* ---------- pop-up windows ---------- */
+let onSave = null;
+function dialog(title, body, { ok = 'SAVE', danger, save: f } = {}) { onSave = f; $('dlg').innerHTML = `<form id="fDlg"><h2>${title}</h2>${body}<p class="err" role="alert"></p><div class="foot"><button type="button" class="btn white" data-act="close">${f ? 'CANCEL' : 'CLOSE'}</button>${f ? `<button class="btn ${danger ? 'danger' : ''}">${ok}</button>` : ''}</div></form>`; if (!$('dlg').open) $('dlg').showModal(); }
+const shut = () => $('dlg').open && $('dlg').close();
+const field = (id, label, v, a = '') => `<label>${label}<input id="${id}" class="in" value="${esc(v)}" ${a}></label>`, numeric = 'type="number" inputmode="decimal" step="any" min="0" required';
+const sure = (title, text, ok, f) => dialog(title, `<p class="muted">${text}</p>`, { ok, danger: true, save: f });
+const order = id => view().orders.find(o => o.id === id);
+
+const act = {
+  close: shut, today() { $('orderDate').value = today(); render(); }, yesterday() { $('orderDate').value = yesterday(); render(); },
+  more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'receive' ? 40 : 200)) * 3; render(); },
+  toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
+  clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
+  clearDl() { $('dlSearch').value = $('dlStatus').value = ''; combos.dParty.set(null); combos.dMarketer.set(null); render(); }, clearRep() { combos.rMarketer.set(null); combos.rParty.set(null); render(); }, clearHis() { combos.hMarketer.set(null); combos.hParty.set(null); render(); },
+  clearFg() { ['fgFrom', 'fgTo', 'fgSearch'].forEach(i => $(i).value = ''); render(); }, clearRq() { ['rqFrom', 'rqTo', 'rqSearch'].forEach(i => $(i).value = ''); $('rqMode').value = 'all'; render(); }, clearSt() { ['stFrom', 'stTo', 'stSearch'].forEach(i => $(i).value = ''); render(); },
+  editOrder(id) {
+    const o = order(id);
+    dialog('Edit Order', `<div class="info">${esc(o.party)} | ${esc(o.code)} - ${esc(o.name)}<br>Order ${num(o.qty)} | Delivered ${num(o.del)} | Pending ${num(o.pend)}</div><div class="g2">${field('eQty', 'Order Qty', o.qty, numeric)}${field('eDate', 'Order Date', o.date, 'type="date" required')}${field('ePrice', 'Price', o.price, numeric)}${field('eDisc', 'Discount %', o.disc, numeric + ' max="100"')}</div><label>Order Note / Offer<textarea id="eNote" class="in" rows="2" maxlength="2000">${esc(o.note)}</textarea></label>`,
+      { save: async () => { need(nq('eQty') > 0, 'Enter the quantity.', 'eQty'); put('orders', await run(sb.from('apex_orders').update({ qty: nq('eQty'), order_date: $('eDate').value, price: nq('ePrice'), discount_pct: nq('eDisc') || 0, note: $('eNote').value.trim() }).eq('id', id).select())); return 'Order changed'; } });
+  },
+  delOrder(id) {
+    const o = order(id); if (o.del > 0) return dialog('This order has deliveries', `<p class="muted">${num(o.del)} pcs of this order are already delivered, so it cannot be deleted. To stop the rest, press EDIT and set the order quantity to ${num(o.del)}.</p>`);
+    sure('Delete this order?', `${esc(o.party)}, ${esc(o.code)} - ${esc(o.name)}, ${num(o.qty)} pcs.`, 'DELETE', async () => { await run(sb.from('apex_orders').delete().eq('id', id)); drop('orders', id); return 'Order deleted'; });
+  },
+  editDelivery(id) {
+    const o = order(id), ds = [...o.ds].sort((a, b) => a.delivery_date.localeCompare(b.delivery_date)), line = (k, d, n) => `<div class="drow"><label>Date<input id="ddate-${k}" class="in" type="date" value="${esc(d)}" max="${today()}"></label><label>Qty<input id="dqty-${k}" class="in" type="number" inputmode="decimal" min="0" step="any" value="${esc(n)}"></label>`;
+    dialog('Edit Delivery', `<div class="info">${esc(o.party)} | ${esc(o.code)} - ${esc(o.name)}<br>Order ${num(o.qty)} | Delivered ${num(o.del)} | Pending ${num(o.pend)}</div>${ds.map((d, i) => line(i, d.delivery_date, +d.qty) + '<span></span></div>').join('') || '<p class="muted">Nothing delivered yet.</p>'}${ds.length ? '<p class="muted">Set a quantity to 0 to remove that delivery.</p>' : ''}${o.pend > 0 ? `<p class="mt"><b>Add a delivery to this order</b></p>${line('new', today(), '')}<span></span></div>` : ''}`,
+      { ok: 'UPDATE DELIVERY', save: async () => {
+        const ch = ds.map((d, i) => ({ d, qty: nq('dqty-' + i) || 0, date: $('ddate-' + i).value })).filter(x => x.qty !== +x.d.qty || x.date !== x.d.delivery_date).sort((a, b) => (a.qty - a.d.qty) - (b.qty - b.d.qty));
+        need(ch.every(x => x.qty >= 0 && x.date), 'Enter a date and a quantity.');
+        for (const x of ch) if (!x.qty) { await run(sb.from('apex_deliveries').delete().eq('id', x.d.id)); drop('deliveries', x.d.id); } else put('deliveries', await run(sb.from('apex_deliveries').update({ qty: x.qty, delivery_date: x.date }).eq('id', x.d.id).select()));
+        const n = $('dqty-new') && nq('dqty-new'); if (n > 0) put('deliveries', await run(sb.from('apex_deliveries').insert({ order_id: id, qty: n, delivery_date: $('ddate-new').value || today() }).select())); return 'Delivery updated';
+      } });
+  },
+  editOpening(id) { const p = view().prods.get(id); dialog('Edit Opening Stock', `<div class="info">${esc(p.code)} - ${esc(p.name)}</div>${field('eOpen', 'Opening Qty', p.opening, 'type="number" inputmode="decimal" step="any" required')}`, { ok: 'UPDATE', save: async () => { put('products', await run(sb.from('apex_products').update({ opening_qty: nq('eOpen') }).eq('id', id).select())); return 'Opening stock saved'; } }); },
+  editReceive(id) { const r = DB.receives.get(id), p = DB.products.get(r.product_id); dialog('Edit Finish Goods', `<div class="info">${esc(p.code)} - ${esc(p.name)}</div><div class="g2">${field('eRq', 'Qty', +r.qty, numeric)}${field('eRd', 'Date', r.receive_date, `type="date" max="${today()}" required`)}</div>${field('eRv', 'Voucher No', r.voucher_no, 'maxlength="60"')}`, { ok: 'UPDATE', save: async () => { need(nq('eRq') > 0, 'Enter the quantity.', 'eRq'); put('receives', await run(sb.from('apex_receives').update({ qty: nq('eRq'), receive_date: $('eRd').value, voucher_no: $('eRv').value.trim() }).eq('id', id).select())); return 'Finish goods changed'; } }); },
+  delReceive(id) { const r = DB.receives.get(id), p = DB.products.get(r.product_id); sure('Delete this entry?', `${esc(p.code)} - ${esc(p.name)}, ${num(r.qty)} pcs, voucher ${esc(r.voucher_no)}.`, 'DELETE', async () => { await run(sb.from('apex_receives').delete().eq('id', id)); drop('receives', id); return 'Entry deleted'; }); },
+  editMaster(k) {
+    const [t, id] = k.split(':'), r = DB[t].get(id), up = async v => { put(t, await run(sb.from('apex_' + t).update(v).eq('id', id).select())); return 'Saved'; };
+    if (t === 'marketers') dialog('Edit Marketer', field('eN', 'Marketer Name', r.name, 'maxlength="200" required'), { save: () => up({ name: $('eN').value.trim() }) });
+    if (t === 'parties') dialog('Edit Party', `<label>Marketer Name<select id="eM" class="in">${view().marketers.map(m => `<option value="${esc(m.id)}"${m.id === r.marketer_id ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>${field('eN', 'Party Name', r.name, 'maxlength="200" required')}`, { save: () => up({ marketer_id: $('eM').value, name: $('eN').value.trim() }) });
+    if (t === 'products') dialog('Edit Product', `<div class="g2">${field('eC', 'Code', r.code, 'maxlength="60" required')}${field('eP', 'Price', +r.price, numeric)}</div>${field('eN', 'Name', r.name, 'maxlength="300" required')}<p class="muted">A new price is used for new orders. Old orders keep their price.</p>`, { save: () => up({ code: $('eC').value.trim(), name: $('eN').value.trim(), price: nq('eP') }) });
+  },
+  delMaster(k) {
+    const [t, id] = k.split(':'), r = DB[t].get(id), used = { marketers: () => view().parties.some(p => p.marketer_id === id) && 'This marketer has parties. Move or delete them first.', parties: () => view().orders.some(o => o.party_id === id) && 'This party has orders, so it cannot be deleted.', products: () => (view().orders.some(o => o.product_id === id) || view().prods.get(id).recv.length) && 'This product has orders or finish goods, so it cannot be deleted.' }[t]();
+    if (used) return dialog('Cannot delete', `<p class="muted">${used}</p>`);
+    sure('Delete this?', esc((r.code ? r.code + ' - ' : '') + r.name), 'DELETE', async () => { await run(sb.from('apex_' + t).delete().eq('id', id)); drop(t, id); return 'Deleted'; });
+  },
+  account() { dialog('Account', `<p class="muted">Signed in as ${esc(user.email)}</p>${field('aOld', 'Current password', '', 'type="password" autocomplete="current-password" required')}${field('aNew', 'New password (10 characters or more)', '', 'type="password" autocomplete="new-password" minlength="10" maxlength="72" required')}<button type="button" class="btn dark wide mt" data-act="signOut">SIGN OUT</button>`, { ok: 'CHANGE PASSWORD', save: async () => { const a = await sb.auth.signInWithPassword({ email: user.email, password: $('aOld').value }); if (a.error) throw new Error('The current password is not right.'); const { error } = await sb.auth.updateUser({ password: $('aNew').value, current_password: $('aOld').value }); if (error) throw error; return 'Password changed'; } }); },
+  async signOut() { shut(); await sb.auth.signOut({ scope: 'local' }); },
+  async backupNow() { try { const id = await run(sb.rpc('apex_backup_now')); await download(id); toast('Backup saved on the server and downloaded'); if (tab === 'backup') draw.backup(); } catch (e) { toast(why(e), true); } },
+  async dlBackup(id) { try { await download(id); } catch (e) { toast(why(e), true); } },
+  useBackup(id) { const b = backups.find(x => x.id === id); sure('Restore this backup?', `All data goes back to ${esc(new Date(b.created_at).toLocaleString('en-GB'))}, with ${num(b.counts.orders)} orders. A backup of the current data is saved first.`, 'RESTORE', async () => { await run(sb.rpc('apex_restore_backup', { p_id: id })); await loadAll(); return 'Backup restored'; }); },
+  pickFiles: () => $('files').click(), pickOpening: () => $('fileOpening').click(), pickMaster: () => $('fileMaster').click()
+};
+async function download(id) { const [b] = await run(sb.from('apex_backups').select('created_at,data').eq('id', id)); const d = new Date(b.created_at); Reports.save(JSON.stringify(b.data), 'application/json', `APEX_BACKUP_${iso(d)}_${p2(d.getHours())}-${p2(d.getMinutes())}.json`); }
+const autoDl = () => (keep.get('apex_auto_download') ?? (matchMedia('(pointer:fine)').matches ? '1' : '0')) === '1';
+async function nightly() { if (!user || !autoDl()) return; try { const [b] = await run(sb.from('apex_backups').select('id').eq('kind', 'auto').order('created_at', { ascending: false }).limit(1)); if (b && keep.get('apex_last_download') !== b.id) { keep.set('apex_last_download', b.id); await download(b.id); toast('Nightly backup downloaded'); } } catch {} }
+setInterval(nightly, 300000);
+
+/* ---------- files ---------- */
+function onFiles(id, f) { $(id).addEventListener('change', async e => { const a = [...e.target.files]; e.target.value = ''; if (a.length) try { await f(a); } catch (x) { toast(why(x), true); } }); }
+onFiles('files', async a => {
+  const got = {}; toast('Reading files...');
+  for (const f of a) { const r = /\.xlsx$/i.test(f.name) ? await OldApp.book(f) : OldApp.text(await f.text()); if (got[r.kind]) throw new Error('Two files of the same kind were chosen. Choose one of each.'); got[r.kind] = r.data; }
+  if (got.new && a.length > 1) throw new Error('Choose the new APEX backup file by itself.');
+  const cur = Object.fromEntries(TABLES.map(t => [t, [...DB[t].values()]])), { data, notes } = got.new ? { data: got.new, notes: [] } : OldApp.build(cur, got);
+  sure(got.new ? 'Restore this backup?' : 'Import this data?', `After this the system will hold ${num(data.products.length)} products, ${num(data.marketers.length)} marketers, ${num(data.parties.length)} parties, ${num(data.orders.length)} orders and ${num(data.receives.length)} finish goods entries. The current data is replaced. A backup of it is saved first.${notes.length ? '</p><ul>' + notes.map(n => `<li>${esc(n)}</li>`).join('') + '</ul><p>' : ''}`, got.new ? 'RESTORE' : 'IMPORT', async () => { await run(sb.rpc('apex_restore', { p: data })); await loadAll(); return got.new ? 'Backup restored' : 'Data imported'; });
+});
+onFiles('fileOpening', async ([f]) => {
+  const rows = OldApp.openings((await OldApp.sheets(f))[0] || []); if (!rows) throw new Error('This file has no PRODUCT CODE and OPENING QTY columns. Use the template.');
+  const by = new Map(view().products.map(p => [p.code, p.id])), set = {}, miss = []; rows.forEach(r => by.has(r.code) ? set[by.get(r.code)] = r.qty : miss.push(r.code)); const n = Object.keys(set).length; if (!n) throw new Error('No product code in this file matches Master Data.');
+  sure('Import opening stock?', `The opening stock of ${num(n)} products will change. Other products stay the same.${miss.length ? ` ${num(miss.length)} codes are not in Master Data and will be skipped: ${esc(miss.slice(0, 8).join(', '))}${miss.length > 8 ? '...' : ''}` : ''}`, 'IMPORT', async () => { put('products', await run(sb.rpc('apex_set_openings', { p: set }))); return 'Opening stock imported'; });
+});
+onFiles('fileMaster', async ([f]) => {
+  const { str, numb } = OldApp, s = await OldApp.sheets(f), pr = new Map(), pa = new Map(), mk = new Set();
+  (s[0] || []).forEach(r => { const c = str(r[0]); if (c && str(r[1]) && str(r[2]) !== '' && Number.isFinite(+String(r[2]).replace(/,/g, ''))) pr.set(c, { code: c, name: str(r[1]), price: Math.max(0, numb(r[2])) }); });
+  (s[1] || []).slice(1).forEach(r => { const m = str(r[0]), p = str(r[1]); if (m && p) { mk.add(m); pa.set(m + '|' + p, [m, p]); } });
+  if (!pr.size && !pa.size) throw new Error('No products or parties were found. Sheet 1 needs Code, Name, Price. Sheet 2 needs Marketer, Party.');
+  sure('Import master data?', `${num(pr.size)} products and ${num(pa.size)} parties were found. New ones are added, and products with the same code get the new name and price. Nothing is deleted.`, 'IMPORT', async () => {
+    const up = async (t, rows, key) => { for (let i = 0; i < rows.length; i += 500) await run(sb.from('apex_' + t).upsert(rows.slice(i, i + 500), { onConflict: key })); };
+    await up('products', [...pr.values()], 'code'); await up('marketers', [...mk].map(name => ({ name })), 'name'); await loadAll(); const ids = new Map([...DB.marketers.values()].map(m => [m.name, m.id]));
+    await up('parties', [...pa.values()].map(([m, name]) => ({ marketer_id: ids.get(m), name })), 'marketer_id,name'); await loadAll(); return 'Master data imported';
+  });
+});
+
+/* ---------- Excel and PDF ---------- */
+const C = (h, w, a) => ({ h, w, a }), who = (m, p) => `Marketer: ${combos[m].get()?.label || 'All'} | Party: ${combos[p].get()?.label || 'All'}`, stamp = () => 'Date: ' + dmy(today()), R = Math.round;
+const reports = {
+  orders() { const r = rowsOf.orders(); return { n: r.length, title: 'ORDER ENTRY', file: 'OrderEntry', landscape: true, info: `${stamp()} | Total Order Quantity: ${num(sum(r, o => o.pend))} | Total Value: ${money(val(r))}`, parts: [{ cols: [C('Date', 13, 'c'), C('Marketer Name', 20), C('Party Name', 26), C('Product Code', 13, 'c'), C('Product Name', 30), C('Order Quantity', 12, 'c'), C('Price', 11, 'c'), C('Discount %', 11, 'c'), C('After Discount', 13, 'c'), C('Total Value', 15, 'r')], sections: [{ rows: r.map(o => [dmy(o.date), o.marketer, o.party, o.code, o.name, o.pend, o.price, o.disc, R(o.after), R(o.value)]), total: ['', '', '', '', 'TOTAL', sum(r, o => o.pend), '', '', '', R(val(r))] }] }] }; },
+  delivery() { const r = rowsOf.delivery(); return { n: r.length, title: 'DELIVERY HISTORY', file: 'Delivery', landscape: true, info: `${stamp()} | Party: ${combos.dParty.get()?.label || 'All'}`, parts: [{ cols: [C('Date', 13, 'c'), C('Party Name', 26), C('Product Code', 13, 'c'), C('Product Name', 32), C('Order Qty', 12, 'c'), C('Delivery Qty', 12, 'c'), C('Pending Qty', 12, 'c'), C('Last Delivery', 14, 'c'), C('Status', 14, 'c')], sections: [{ rows: r.map(o => [dmy(o.date), o.party, o.code, o.name, o.qty, o.del, o.pend, dmy(o.ds.map(d => d.delivery_date).sort().at(-1)), o.pend > 0 ? 'PENDING' : 'COMPLETED']), total: ['', '', '', 'TOTAL', sum(r, o => o.qty), sum(r, o => o.del), sum(r, o => o.pend), '', ''] }] }] }; },
+  report() {
+    const r = rowsOf.report();
+    if (repView === 'summary') { const s = market(r); return { n: s.length, title: 'ALL MARKET SUMMARY', file: 'Summary', info: `${stamp()} | ${who('rMarketer', 'rParty')}`, parts: [{ cols: [C('Code', 14, 'c'), C('Product Name', 40), C('Pend Qty', 14, 'c'), C('Parties', 12, 'c'), C('Total Value', 18, 'r')], sections: [{ rows: s.map(x => [x.code, x.name, x.qty, x.parties.size, R(x.value)]), total: ['', 'TOTAL', sum(s, x => x.qty), '', R(val(s))] }] }] }; }
+    const g = groups(r); let last; return { n: r.length, title: 'PENDING REPORT', file: 'Pending', info: `${stamp()} | ${who('rMarketer', 'rParty')}`, parts: [{ cols: [C('Date', 14, 'c'), C('Code', 12, 'c'), C('Product Name', 44), C('Pending Qty', 13, 'c'), C('Total Value', 17, 'r')], sections: g.map(x => { const bars = [`PARTY: ${x.party} | Qty: ${num(x.qty)} | Value: ${money(x.value)}`]; if (x.marketer !== last) bars.unshift('MARKETER: ' + (last = x.marketer)); return { bars, rows: x.rows.map(o => [dmy(o.date), o.code, o.name, o.pend, R(o.value)]), total: ['', '', 'Subtotal', x.qty, R(x.value)] }; }), grand: `GRAND TOTAL | Pending Qty: ${num(sum(g, x => x.qty))} | Pending Value: ${money(val(g))}` }] };
+  },
+  history() { const r = rowsOf.history(); return { n: r.length, title: 'ORDER HISTORY', file: 'History', landscape: true, info: `${stamp()} | ${who('hMarketer', 'hParty')}`, parts: [{ cols: [C('Date', 13, 'c'), C('Marketer Name', 20), C('Party Name', 26), C('Product Code', 13, 'c'), C('Product Name', 30), C('Order Quantity', 12, 'c'), C('Delivery Quantity', 12, 'c'), C('Pending Quantity', 12, 'c'), C('Status', 15, 'c')], sections: [{ rows: r.map(o => [dmy(o.date), o.marketer, o.party, o.code, o.name, o.qty, o.del, o.pend, o.pend > 0 ? 'PENDING' : 'COMPLETED']), total: ['', '', '', '', 'TOTAL', sum(r, o => o.qty), sum(r, o => o.del), sum(r, o => o.pend), ''] }] }] }; },
+  receive() { const r = rowsOf.receive(); return { n: r.length, title: 'FINISH GOODS LIST', file: 'Finish_Goods_List', info: stamp(), parts: [{ cols: [C('CODE', 16, 'c'), C('PRODUCT', 50), C('QUANTITY', 16, 'c')], sections: vouchers(r).map(v => ({ bars: [`Date: ${dmy(v.date)} | Voucher No: ${v.no} | Items: ${v.rows.length} | Total Qty: ${num(sum(v.rows, x => x.qty))}`], rows: v.rows.map(x => [x.code, x.name, x.qty]) })), grand: `TOTAL QTY: ${num(sum(r, x => x.qty))}` }] }; },
+  requisition() { const r = rowsOf.requisition(); return { n: r.length, title: 'PRODUCT REQUISITION', file: 'Requisition', info: `${stamp()} | ${$('rqMode').value === 'all' ? 'All products' : 'Requisition only'}`, parts: [{ cols: [C('SL', 7, 'c'), C('Code', 14, 'c'), C('Product Name', 42), C('Current Stock', 15, 'c'), C('Total Order', 14, 'c'), C('Total Requisition', 17, 'c')], sections: [{ rows: r.map((p, i) => [i + 1, p.code, p.name, p.stock, p.order, p.req]) }] }] }; },
+  stock() { const r = rowsOf.stock(), a = $('stFrom').value, b = $('stTo').value; return { n: r.length, title: 'STOCK REPORT', file: 'Stock_Report', info: `${a || b ? `From ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : 'All dates'} | Total Products: ${r.length}`, parts: [{ cols: [C('CODE', 14, 'c'), C('PRODUCT NAME', 42), C('OPENING', 13, 'c'), C('RECEIVE', 13, 'c'), C('DELIVERY', 13, 'c'), C('CURRENT STOCK', 17, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening, p.receive, p.delivery, p.closing]) }] }] }; },
+  template() { const r = view().products; return { n: r.length, plain: true, title: 'OPENING', file: 'Opening_Template', parts: [{ cols: [C('PRODUCT CODE', 18), C('PRODUCT NAME', 42), C('OPENING QTY', 16, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening]) }] }] }; },
+  master() { const v = view(); return { n: v.marketers.length + v.products.length, title: 'MASTER DATA', file: 'Master', info: stamp(), parts: [{ name: 'Marketers', cols: [C('Marketer', 40)], sections: [{ rows: v.marketers.map(m => [m.name]) }] }, { name: 'Parties', cols: [C('Party', 40), C('Marketer', 30)], sections: [{ rows: v.parties.map(p => [p.name, p.marketer]) }] }, { name: 'Products', cols: [C('Code', 14), C('Name', 42), C('Price', 14, 'r')], sections: [{ rows: v.products.map(p => [p.code, p.name, p.price]) }] }] }; }
+};
+async function output(kind, name, b) {
+  const rep = reports[name](); if (!rep.n) return toast('There is nothing to export.', true); rep.file += '_' + today(); b.disabled = true;
+  try { if (kind === 'pdf' && /[^\u0000-\u024f\u2010-\u2026]/.test(JSON.stringify(rep.parts))) toast('Bangla letters do not print in the PDF. Use EXCEL for those.', true); await Reports[kind](rep); } catch (e) { toast(why(e), true); } finally { b.disabled = false; }
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.tab) { tab = d.tab; render(); } else if (d.inv) { inv = d.inv; render(); } else if (d.rv) { repView = d.rv; render(); } else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
+});
+document.addEventListener('submit', e => { e.preventDefault(); const f = e.target; if (f.id === 'fDlg') save(f, async () => { const m = await onSave(); shut(); return m; }); else save(f, forms[f.id]); });
+document.addEventListener('input', e => { const f = e.target.dataset.f; if (f) { clearTimeout(pending); pending = setTimeout(() => draw[f](), e.target.type === 'search' ? 120 : 0); } });
+['oQty', 'oPrice', 'oDisc'].forEach(i => $(i).addEventListener('input', orderInfo)); $('dProduct').addEventListener('change', () => { deliveryInfo(); if ($('dProduct').value) $('dQty').focus(); }); $('orderDate').addEventListener('change', render);
+$('oQty').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('oDisc').focus(); $('oDisc').select(); } });
+$('fgVoucher').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('fgProduct').focus(); } });
+$('autoDl').addEventListener('change', e => keep.set('apex_auto_download', e.target.checked ? '1' : '0'));
+
+/* dates that still hold yesterday move to the new day when the app is left open overnight */
+let day = today(); const DAILY = ['orderDate', 'dDate', 'fgDate', 'stFrom', 'stTo'];
+DAILY.forEach(i => $(i).value = day);
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; } if (!user) return;
+  if (day !== today()) { DAILY.forEach(i => { if ($(i).value === day) $(i).value = today(); }); day = today(); render(); }
+  if (Date.now() - hiddenAt > 60000) { loadAll().catch(e => toast(why(e), true)); nightly(); }
+});
+addEventListener('offline', () => toast('No internet. Changes cannot be saved now.', true)); addEventListener('online', () => user && loadAll().then(() => toast('Connected again')).catch(() => {}));
+
+/* ---------- sign in and live updates ---------- */
+let channel = null;
+async function enter(u) {
+  if (user?.id === u.id) return; user = u;
+  try {
+    if (!await run(sb.rpc('apex_is_member'))) { user = null; await sb.auth.signOut({ scope: 'local' }); return void ($('fLogin').querySelector('.err').textContent = 'This account may not use this system.'); }
+    $('login').hidden = true; $('app').hidden = false; await loadAll(); nightly();
+    channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe();
+  } catch (e) { user = null; $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
+}
+function leave() { user = null; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); ['oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'mkList', 'paList', 'prList', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); }
+sb.auth.onAuthStateChange((_, s) => setTimeout(() => s?.user ? enter(s.user) : leave(), 0));
+}
