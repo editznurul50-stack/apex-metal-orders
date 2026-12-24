@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#004d4d">
 <title>APEX Metal Industries</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app.css?v=97b1c723e6">
+<link rel="stylesheet" href="app.css?v=e9153e3610">
 </head>
 <body>
 <div id="login" class="login" hidden>
@@ -44,6 +44,7 @@
 <nav id="tabs" class="tabs" aria-label="Sections">
   <button data-tab="order">1. ORDER ENTRY</button><button data-tab="delivery">2. DELIVERY ENTRY</button><button data-tab="report">3. PENDING REPORT</button><button data-tab="history">4. ORDER HISTORY</button><button data-tab="inventory">5. INVENTORY</button><button data-tab="master">6. MASTER DATA</button><button data-tab="backup">7. BACKUP</button>
 </nav>
+<nav id="subtabs" class="tabs sub" aria-label="Inventory sections" hidden><button data-inv="opening">1. OPENING STOCK</button><button data-inv="receive">2. FINISH GOODS RECEIVE</button><button data-inv="requisition">3. PRODUCT REQUISITION</button><button data-inv="stock">4. STOCK REPORT</button></nav>
 </div>
 
 <main>
@@ -106,7 +107,6 @@
 </section>
 
 <section id="tab-inventory" hidden>
-  <div class="tabs sub"><button data-inv="opening">1. OPENING STOCK</button><button data-inv="receive">2. FINISH GOODS RECEIVE</button><button data-inv="requisition">3. PRODUCT REQUISITION</button><button data-inv="stock">4. STOCK REPORT</button></div>
   <div class="card" id="inv-opening" hidden><div class="head"><h2>Opening Stock</h2><div class="row"><button class="btn sm" data-act="pickOpening">IMPORT EXCEL</button><button class="btn sm white" data-xls="template">TEMPLATE</button></div></div>
     <p class="muted">Set the opening stock of each product here.</p><div class="filters"><input id="opSearch" class="in grow" type="search" placeholder="Search Code / Name" aria-label="Search products" data-f="inventory"></div><div id="opTable"></div></div>
   <div id="inv-receive" hidden><form class="card" id="fReceive"><h2>Finish Goods Receive</h2><div class="recv"><label>Date<input type="date" id="fgDate" class="in" required></label><label>Voucher No<input id="fgVoucher" class="in" maxlength="60" autocomplete="off" required></label><label>Product Code<span class="combo"><input id="fgProduct" class="in" placeholder="Search code"></span></label><label>Qty<input id="fgQty" class="in" type="number" inputmode="decimal" min="0" step="any"></label><button class="btn">ADD RECEIVE</button></div><p class="err" role="alert"></p></form>
@@ -148,6 +148,6 @@
 <script src="vendor/supabase.js?v=41d8bb734a"></script>
 <script src="reports.js?v=ac133f0247"></script>
 <script src="oldapp.js?v=562428c5cc"></script>
-<script src="app.js?v=dcc80ea829"></script>
+<script src="app.js?v=0a83ae9d08"></script>
 </body>
 </html>

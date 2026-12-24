@@ -202,6 +202,7 @@ const draw = {
 function render() {
   if (!user) return;
   $$('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab)); $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + tab);
+  $('subtabs').hidden = tab !== 'inventory';
   $('loadStatus').textContent = `${num(DB.products.size)} Products, ${num(DB.parties.size)} Parties, ${num(DB.orders.size)} Orders`;
   draw[tab]();
 }
