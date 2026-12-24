@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#004d4d">
 <title>APEX Metal Industries</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app.css?v=014048ea0d">
+<link rel="stylesheet" href="app.css?v=95bdd7dee2">
 </head>
 <body>
 <div id="login" class="login" hidden>
@@ -42,9 +42,10 @@
   <div class="row"><span id="loadStatus" class="pill glass" role="status">Loading...</span><button id="update" class="btn alert" data-act="update" hidden>NEW VERSION - REFRESH</button><button class="btn white" data-act="backupNow">BACKUP</button><button class="btn dark" data-act="pickFiles">RESTORE</button><button class="btn glass" data-act="account">ACCOUNT</button></div>
 </header>
 <nav id="tabs" class="tabs" aria-label="Sections">
-  <button data-tab="order">ORDER ENTRY</button><button data-tab="delivery">DELIVERY ENTRY</button><button data-tab="report" data-menu="report" aria-controls="menu-report" aria-expanded="false">PENDING REPORT</button><button data-tab="history">ORDER HISTORY</button><button data-tab="inventory" data-menu="inventory" aria-controls="menu-inventory" aria-expanded="false">INVENTORY</button><button data-tab="master">MASTER DATA</button><button data-tab="backup">BACKUP</button>
+  <button data-tab="order">ORDER ENTRY</button><button data-tab="delivery">DELIVERY ENTRY</button><button data-tab="report" data-menu="report" aria-controls="menu-report" aria-expanded="false">PENDING REPORT</button><button data-tab="history">ORDER HISTORY</button><button data-tab="inventory" data-menu="inventory" aria-controls="menu-inventory" aria-expanded="false">INVENTORY</button><button data-tab="master" data-menu="master" aria-controls="menu-master" aria-expanded="false">MASTER DATA</button><button data-tab="backup">BACKUP</button>
 </nav>
 <div id="menu-report" class="menu" role="group" aria-label="Pending report" hidden><button data-rv="grouped"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.500-6s6.500 2.400 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2.200.8 3.500 2.800 3.500 5.500"/></svg><span><b>Marketer Wise Party Wise</b><small>Pending orders of each party</small></span></button><button data-rv="summary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8.500 16v-4M13 16V8M17.500 16v-6"/></svg><span><b>All Market Summary</b><small>Total pending of each product</small></span></button></div>
+<div id="menu-master" class="menu" role="group" aria-label="Master data" hidden><button data-mas="products"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 11.500V4.500a1 1 0 0 1 1-1h7l9 9-8 8zM8 8h.1"/></svg><span><b>Products</b><small>Code, name and price</small></span></button><button data-mas="parties"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v10.500h16V10M3 10l2-6.500h14L21 10zM9.500 20.500V15h5v5.500"/></svg><span><b>Parties</b><small>Each party and its marketer</small></span></button><button data-mas="marketers"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.500-6s6.500 2.400 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2.200.8 3.500 2.800 3.500 5.500"/></svg><span><b>Marketers</b><small>The names of your marketers</small></span></button></div>
 <div id="menu-inventory" class="menu" role="group" aria-label="Inventory" hidden><button data-inv="opening"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 8 12 3.500 20.500 8v8L12 20.500 3.500 16zM3.500 8l8.500 4.500L20.500 8M12 12.500v8"/></svg><span><b>Opening Stock</b><small>Stock you started with</small></span></button><button data-inv="receive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500v10.500M7.500 10l4.500 4.500 4.500-4.500M4 15.500v4.500h16v-4.500"/></svg><span><b>Finish Goods Receive</b><small>Goods added by voucher</small></span></button><button data-fold="ledger" aria-expanded="false" aria-controls="fold-ledger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.500h11.500a2.500 2.500 0 0 1 2.500 2.500v13H7.500A2.500 2.500 0 0 1 5 17.500zM5 17.500A2.500 2.500 0 0 1 7.500 15H19M9 8.500h6"/></svg><span><b>Stock Ledger</b><small>Requisition and stock report</small></span></button><div id="fold-ledger" class="fold" role="group" aria-label="Stock Ledger" hidden><button data-fold="requisition" aria-expanded="false" aria-controls="fold-requisition"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5H6v15.500h12V5h-2.500M9 3.500h6V7H9zM9.500 12h5M9.500 16h5"/></svg><span><b>Product Requisition</b><small>What is short for the orders</small></span></button><div id="fold-requisition" class="fold" role="group" aria-label="Product Requisition" hidden><button data-rq="party"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c0-4 3.300-6.500 7.500-6.500s7.500 2.500 7.500 6.500"/></svg><span><b>Party Wise Requisition</b><small>Short quantity by party</small></span></button><button data-rq="product"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.200 6h.1M4.200 12h.1M4.200 18h.1"/></svg><span><b>Product Wise Requisition</b><small>Short quantity by product</small></span></button></div><button data-inv="stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 20.500v-11L12 4l8.500 5.500v11M8 20.500V13h8v7.500M8 16.700h8"/></svg><span><b>Stock Report</b><small>What is in stock now</small></span></button><button data-inv="movement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7.500 14.500l4-4.500 3 3 5-6"/></svg><span><b>Product Report</b><small>Received and sold by day or month</small></span></button></div></div>
 </div>
 
@@ -124,12 +125,8 @@
 </section>
 
 <section id="tab-master" hidden>
-  <div class="card head nomargin"><h2>Master Data</h2><div class="row"><button class="btn sm" data-act="pickMaster">IMPORT EXCEL</button><button class="btn xl" data-xls="master">EXCEL</button><button class="btn pdf" data-pdf="master">PDF</button></div></div>
-  <div class="thirds">
-    <div class="card"><form id="fMarketer"><h2>Add Marketer</h2><label>Marketer Name<input id="mkName" class="in" maxlength="200" required></label><p class="err" role="alert"></p><button class="btn wide">ADD MARKETER</button></form><p class="mt mt">Total: <b id="mkCount"></b></p><input id="mkSearch" class="in" type="search" placeholder="Search Marketer" aria-label="Search marketer" data-f="master"><div id="mkList" class="list"></div></div>
-    <div class="card"><form id="fParty"><h2>Add Party</h2><label>Marketer Name<span class="combo"><input id="paMarketer" class="in" placeholder="Type, then Arrow + Enter"></span></label><label>Party Name<input id="paName" class="in" maxlength="200" required></label><p class="err" role="alert"></p><button class="btn wide">ADD PARTY</button></form><p class="mt mt">Total: <b id="paCount"></b></p><input id="paSearch" class="in" type="search" placeholder="Search Party" aria-label="Search party" data-f="master"><div id="paList" class="list"></div></div>
-    <div class="card"><form id="fProduct"><h2>Add Product</h2><div class="g2"><label>Code<input id="prCode" class="in" maxlength="60" required></label><label>Price<input id="prPrice" class="in" type="number" inputmode="decimal" min="0" step="any" required></label></div><label>Name<input id="prName" class="in" maxlength="300" required></label><p class="err" role="alert"></p><button class="btn wide">ADD PRODUCT</button></form><p class="mt mt">Total: <b id="prCount"></b></p><input id="prSearch" class="in" type="search" placeholder="Search Code / Name" aria-label="Search product" data-f="master"><div id="prList" class="list"></div></div>
-  </div>
+  <div class="card nomargin"><div class="head"><h2 id="maTitle">Products</h2><div class="row"><button id="maAdd" class="btn sm" data-act="addMaster"></button><button class="btn sm white" data-act="pickMaster">IMPORT EXCEL</button><button class="btn xl" data-xls="master">EXCEL</button><button class="btn pdf" data-pdf="master">PDF</button></div></div>
+    <div class="filters"><input id="maSearch" class="in grow" type="search" data-f="master"><span id="maCount" class="tag" role="status"></span></div><div id="maTable"></div></div>
 </section>
 
 <section id="tab-backup" hidden>
@@ -153,6 +150,6 @@
 <script src="vendor/supabase.js?v=41d8bb734a"></script>
 <script src="reports.js?v=494cc5ca45"></script>
 <script src="oldapp.js?v=562428c5cc"></script>
-<script src="app.js?v=2e03f2dd5e"></script>
+<script src="app.js?v=68e43d6ef8"></script>
 </body>
 </html>

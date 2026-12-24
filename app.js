@@ -30,15 +30,16 @@ function why(e) {
 /* ---------- data ---------- */
 const sb = supabase.createClient(APEX.url, APEX.key), TABLES = ['marketers', 'parties', 'products', 'orders', 'deliveries', 'receives'];
 const DB = Object.fromEntries(TABLES.map(t => [t, new Map()]));
-let V = null, tab = 'order', inv = 'opening', repView = 'grouped', rqView = 'product', user = null, backups = [], limits = {};
+let V = null, tab = 'order', inv = 'opening', repView = 'grouped', rqView = 'product', mas = 'products', user = null, backups = [], limits = {};
 const run = async q => { const { data, error } = await q; if (error) throw error; return data; };
 async function pages(t) {
   const out = [];
   for (let a = 0; ; a += 1000) { const d = await run(sb.from('apex_' + t).select('*').order('created_at').order('id').range(a, a + 999)); out.push(...d); if (d.length < 1000) return out; }
 }
+let loaded = false;
 async function loadAll() {
   const all = await Promise.all(TABLES.map(pages));
-  TABLES.forEach((t, i) => DB[t] = new Map(all[i].map(r => [r.id, r]))); changed();
+  TABLES.forEach((t, i) => DB[t] = new Map(all[i].map(r => [r.id, r]))); loaded = true; changed();
 }
 const put = (t, rows) => { [].concat(rows).forEach(r => DB[t].set(r.id, r)); changed(); };
 const drop = (t, id) => { DB[t].delete(id); changed(); };
@@ -79,7 +80,7 @@ function combo(id, { items, pick, clear }) {
   inp.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (ul.hidden) return open(true); if (list.length) { at = (at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length; draw(); } }
     else if (e.key === 'Enter') { e.preventDefault(); if (!ul.hidden && list[at]) choose(list[at]); }
-    else if (e.key === 'Escape') shut();
+    else if (e.key === 'Escape' && !ul.hidden) { e.preventDefault(); shut(); }
   });
   ul.addEventListener('mousedown', e => { e.preventDefault(); const li = e.target.closest('[data-i]'); if (li) choose(list[li.dataset.i]); });
   return combos[id] = { get: () => sel, set: x => { sel = x; inp.value = x ? x.label : ''; }, el: inp };
@@ -99,7 +100,6 @@ combo('hMarketer', { items: mkItems, pick: () => { combos.hParty.set(null); draw
 combo('hParty', { items: paItems(() => combos.hMarketer.get()), pick: () => draw.history(), clear: () => draw.history() });
 combo('fgProduct', { items: prItems, pick: () => $('fgQty').focus() });
 combo('pmProduct', { items: prItems, pick: () => draw.inventory(), clear: () => draw.inventory() });
-combo('paMarketer', { items: mkItems, pick: () => $('paName').focus() });
 
 /* ---------- tables ---------- */
 const q = (n, c) => `<span class="q ${c}">${num(n)}</span>`, note = o => o.note ? `<br><span class="note">${esc(o.note)}</span>` : '';
@@ -110,6 +110,13 @@ function table(key, cols, rows, empty) {
   const n = limits[key] || 200, a = c => ({ c: 'c', r: 'r' }[c[1]] || '');
   return `<div class="scroll"><table><thead><tr>${cols.map(c => `<th class="${a(c)}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, n).map(r => `<tr>${cols.map(c => `<td class="${a(c)} ${c[3] || ''}">${c[2](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rows.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="${key}">SHOW MORE (${num(rows.length - n)} left)</button>` : ''}`;
 }
+
+/* the three lists of Master Data */
+const masters = {
+  products: { one: 'Product', many: 'Products', hint: 'Search Code / Name', find: r => [r.code, r.name], cols: () => [['Code', 'l', r => `<b class="code">${esc(r.code)}</b>`, 'nw'], ['Product Name', 'l', r => esc(r.name)], ['Price', 'r', r => num(r.price)]] },
+  parties: { one: 'Party', many: 'Parties', hint: 'Search Party / Marketer', find: r => [r.name, r.marketer], cols: () => [['Party Name', 'l', r => esc(r.name)], ['Marketer', 'l', r => esc(r.marketer)]] },
+  marketers: { one: 'Marketer', many: 'Marketers', hint: 'Search Marketer', find: r => [r.name], cols: v => { const n = new Map(); v.parties.forEach(p => n.set(p.marketer_id, (n.get(p.marketer_id) || 0) + 1)); return [['Marketer Name', 'l', r => esc(r.name)], ['Parties', 'c', r => q(n.get(r.id) || 0, 'l')]]; } }
+};
 
 /* ---------- filters: the same rows feed the screen, Excel and PDF ---------- */
 const pick = (m, p) => o => (!combos[m].get() || o.marketer_id === combos[m].get().id) && (!combos[p].get() || o.party_id === combos[p].get().id);
@@ -228,12 +235,10 @@ const draw = {
     if (inv === 'stock') { $('stNote').textContent = $('stFrom').value || $('stTo').value ? 'Deliveries are counted on their delivery date.' : 'Showing all dates.'; $('stTable').innerHTML = table('stock', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening', 'c', p => num(p.opening)], ['Receive', 'c', p => q(p.receive, 'l')], ['Delivery', 'c', p => q(p.delivery, 'a')], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.'); }
   },
   master() {
-    const v = view(), item = (t, s, kind, id) => `<div><span><b>${esc(t)}</b>${s ? `<small>${esc(s)}</small>` : ''}</span><span class="row">${btn('EDIT', 'editMaster', kind + ':' + id)}${btn('DELETE', 'delMaster', kind + ':' + id, 'red')}</span></div>`;
-    const show = (el, rows, f, key) => { const n = limits[key] || 200; $(el).innerHTML = rows.slice(0, n).map(f).join('') + (rows.length > n ? `<div class="empty"><button type="button" class="btn xs" data-act="more" data-id="${key}">SHOW MORE</button></div>` : '') || '<div class="empty">Nothing here yet.</div>'; };
-    $('mkCount').textContent = v.marketers.length; $('paCount').textContent = v.parties.length; $('prCount').textContent = v.products.length;
-    show('mkList', v.marketers.filter(m => has($('mkSearch').value, m.name)), m => item(m.name, '', 'marketers', m.id), 'mk');
-    show('paList', v.parties.filter(p => has($('paSearch').value, p.name, p.marketer)), p => item(p.name, p.marketer, 'parties', p.id), 'pa');
-    show('prList', v.products.filter(p => has($('prSearch').value, p.code, p.name)), p => item(p.code + ' - ' + p.name, 'Price ' + num(p.price), 'products', p.id), 'pr');
+    const v = view(), w = masters[mas], text = $('maSearch').value, rows = v[mas].filter(r => has(text, ...w.find(r))), all = v[mas].length;
+    $('maTitle').textContent = w.many; $('maAdd').textContent = '+ ADD ' + w.one.toUpperCase(); $('maSearch').placeholder = w.hint; $('maSearch').setAttribute('aria-label', w.hint);
+    $('maCount').textContent = !loaded ? '' : rows.length === all ? `Total: ${num(all)}` : `${num(rows.length)} of ${num(all)}`;
+    $('maTable').innerHTML = table('master', [...w.cols(v), ['Action', 'c', r => `<div class="row">${btn('EDIT', 'editMaster', mas + ':' + r.id)}${btn('DELETE', 'delMaster', mas + ':' + r.id, 'red')}</div>`]], rows, all ? 'Nothing matches your search.' : loaded ? 'Nothing here yet.' : 'Loading your data...');
   },
   async backup() {
     $('autoDl').checked = autoDl();
@@ -250,7 +255,7 @@ const draw = {
 function render() {
   if (!user) return;
   $$('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab)); $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + tab);
-  $$('.menu button').forEach(b => { const d = b.dataset; b.setAttribute('aria-current', d.rv ? tab === 'report' && d.rv === repView : tab === 'inventory' && (d.rq ? inv === 'requisition' && d.rq === rqView : d.inv === inv)); });
+  $$('.menu button').forEach(b => { const d = b.dataset; b.setAttribute('aria-current', d.mas ? tab === 'master' && d.mas === mas : d.rv ? tab === 'report' && d.rv === repView : tab === 'inventory' && (d.rq ? inv === 'requisition' && d.rq === rqView : d.inv === inv)); });
   $('loadStatus').textContent = `${num(DB.products.size)} Products, ${num(DB.parties.size)} Parties, ${num(DB.orders.size)} Orders`;
   draw[tab]();
 }
@@ -293,9 +298,6 @@ const forms = {
     need(pr, 'Select a product.', 'fgProduct'); need(qty > 0, 'Enter the quantity.', 'fgQty'); need(d <= today(), 'The date is in the future.', 'fgDate');
     put('receives', await run(sb.from('apex_receives').insert({ receive_date: d, voucher_no: $('fgVoucher').value.trim(), product_id: pr.id, qty }).select())); combos.fgProduct.set(null); $('fgQty').value = ''; $('fgProduct').focus(); return 'Finish goods added';
   },
-  fMarketer: async () => { put('marketers', await run(sb.from('apex_marketers').insert({ name: $('mkName').value.trim() }).select())); $('mkName').value = ''; return 'Marketer added'; },
-  fParty: async () => { const m = combos.paMarketer.get(); need(m, 'Select a marketer from the list.', 'paMarketer'); put('parties', await run(sb.from('apex_parties').insert({ marketer_id: m.id, name: $('paName').value.trim() }).select())); $('paName').value = ''; $('paName').focus(); return 'Party added'; },
-  fProduct: async () => { put('products', await run(sb.from('apex_products').insert({ code: $('prCode').value.trim(), name: $('prName').value.trim(), price: nq('prPrice') || 0 }).select())); ['prCode', 'prName', 'prPrice'].forEach(i => $(i).value = ''); $('prCode').focus(); return 'Product added'; },
   fLogin: async () => { fresh(); const { error } = await sb.auth.signInWithPassword({ email: $('liEmail').value.trim(), password: $('liPass').value }); if (error) throw new Error(/invalid/i.test(error.message) ? 'The email or password is not right.' : why(error)); $('liPass').value = ''; },
   fSetup: async () => {
     need($('suPass').value === $('suPass2').value, 'The two passwords are not the same.', 'suPass2'); const email = $('suEmail').value.trim(), password = $('suPass').value;
@@ -307,7 +309,7 @@ const forms = {
 
 /* ---------- pop-up windows ---------- */
 let onSave = null;
-function dialog(title, body, { ok = 'SAVE', danger, save: f } = {}) { onSave = f; $('dlg').innerHTML = `<form id="fDlg"><h2>${title}</h2>${body}<p class="err" role="alert"></p><div class="foot"><button type="button" class="btn white" data-act="close">${f ? 'CANCEL' : 'CLOSE'}</button>${f ? `<button class="btn ${danger ? 'danger' : ''}">${ok}</button>` : ''}</div></form>`; if (!$('dlg').open) $('dlg').showModal(); }
+function dialog(title, body, { ok = 'SAVE', danger, save: f, side, next } = {}) { onSave = f; $('dlg').className = side ? 'side' : ''; $('dlg').innerHTML = `<form id="fDlg">${side ? `<div class="head"><h2>${title}</h2><button type="button" class="x" data-act="close" aria-label="Close"></button></div>` : `<h2>${title}</h2>`}${body}<p class="err" role="alert"></p><div class="foot"><button type="button" class="btn white" data-act="close">${f ? 'CANCEL' : 'CLOSE'}</button>${f ? `<button class="btn ${danger ? 'danger' : ''}">${ok}</button>` : ''}${next ? '<button class="btn white" value="next">SAVE &amp; NEW</button>' : ''}</div></form>`; if (!$('dlg').open) $('dlg').showModal(); }
 const shut = () => $('dlg').open && $('dlg').close();
 const field = (id, label, v, a = '') => `<label>${label}<input id="${id}" class="in" value="${esc(v)}" ${a}></label>`, numeric = 'type="number" inputmode="decimal" step="any" min="0" required';
 const sure = (title, text, ok, f) => dialog(title, `<p class="muted">${text}</p>`, { ok, danger: true, save: f });
@@ -343,11 +345,22 @@ const act = {
   editOpening(id) { const p = view().prods.get(id); dialog('Edit Opening Stock', `<div class="info">${esc(p.code)} - ${esc(p.name)}</div>${field('eOpen', 'Opening Qty', p.opening, 'type="number" inputmode="decimal" step="any" required')}`, { ok: 'UPDATE', save: async () => { put('products', await run(sb.from('apex_products').update({ opening_qty: nq('eOpen') }).eq('id', id).select())); return 'Opening stock saved'; } }); },
   editReceive(id) { const r = DB.receives.get(id), p = DB.products.get(r.product_id); dialog('Edit Finish Goods', `<div class="info">${esc(p.code)} - ${esc(p.name)}</div><div class="g2">${field('eRq', 'Qty', +r.qty, numeric)}${field('eRd', 'Date', r.receive_date, `type="date" max="${today()}" required`)}</div>${field('eRv', 'Voucher No', r.voucher_no, 'maxlength="60"')}`, { ok: 'UPDATE', save: async () => { need(nq('eRq') > 0, 'Enter the quantity.', 'eRq'); put('receives', await run(sb.from('apex_receives').update({ qty: nq('eRq'), receive_date: $('eRd').value, voucher_no: $('eRv').value.trim() }).eq('id', id).select())); return 'Finish goods changed'; } }); },
   delReceive(id) { const r = DB.receives.get(id), p = DB.products.get(r.product_id); sure('Delete this entry?', `${esc(p.code)} - ${esc(p.name)}, ${num(r.qty)} pcs, voucher ${esc(r.voucher_no)}.`, 'DELETE', async () => { await run(sb.from('apex_receives').delete().eq('id', id)); drop('receives', id); return 'Entry deleted'; }); },
-  editMaster(k) {
-    const [t, id] = k.split(':'), r = DB[t].get(id), up = async v => { put(t, await run(sb.from('apex_' + t).update(v).eq('id', id).select())); return 'Saved'; };
-    if (t === 'marketers') dialog('Edit Marketer', field('eN', 'Marketer Name', r.name, 'maxlength="200" required'), { save: () => up({ name: $('eN').value.trim() }) });
-    if (t === 'parties') dialog('Edit Party', `<label>Marketer Name<select id="eM" class="in">${view().marketers.map(m => `<option value="${esc(m.id)}"${m.id === r.marketer_id ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>${field('eN', 'Party Name', r.name, 'maxlength="200" required')}`, { save: () => up({ marketer_id: $('eM').value, name: $('eN').value.trim() }) });
-    if (t === 'products') dialog('Edit Product', `<div class="g2">${field('eC', 'Code', r.code, 'maxlength="60" required')}${field('eP', 'Price', +r.price, numeric)}</div>${field('eN', 'Name', r.name, 'maxlength="300" required')}<p class="muted">A new price is used for new orders. Old orders keep their price.</p>`, { save: () => up({ code: $('eC').value.trim(), name: $('eN').value.trim(), price: nq('eP') }) });
+  addMaster: (id, m) => act.editMaster(mas + ':', m),
+  /* the panel on the right: with an id it changes that line, without one it adds a new line */
+  editMaster(k, m) {
+    const [t, id] = k.split(':'), r = id ? DB[t].get(id) : null, w = masters[t], name = n => field('eN', n, r ? r.name : '', `maxlength="${t === 'products' ? 300 : 200}" required`);
+    dialog(`${r ? 'Edit' : 'Add'} ${w.one}`, {
+      marketers: () => name('Marketer Name'),
+      parties: () => `<label>Marketer Name<span class="combo"><input id="eM" class="in" placeholder="Type, then Arrow + Enter"></span></label>${name('Party Name')}`,
+      products: () => `<div class="g2">${field('eC', 'Code', r ? r.code : '', 'maxlength="60" required')}${field('eP', 'Price', r ? +r.price : '', numeric)}</div>${name('Product Name')}${r ? '<p class="muted mt">A new price is used for new orders. Old orders keep their price.</p>' : ''}`
+    }[t](), { side: true, next: !r, save: async () => {
+      const v = { name: $('eN').value.trim() }; need(v.name, 'Enter the name.', 'eN');
+      if (t === 'parties') { need(combos.eM.get(), 'Select a marketer from the list.', 'eM'); v.marketer_id = combos.eM.get().id; }
+      if (t === 'products') { v.code = $('eC').value.trim(); v.price = nq('eP'); need(v.code, 'Enter the code.', 'eC'); }
+      const db = sb.from('apex_' + t); put(t, await run(r ? db.update(v).eq('id', id).select() : db.insert(v).select())); return r ? 'Saved' : w.one + ' added';
+    } });
+    if (t === 'parties') { combo('eM', { items: mkItems, pick: () => $('eN').focus() }); combos.eM.set(m || (r && mkItems().find(x => x.id === r.marketer_id)) || null); }
+    $(t === 'products' ? 'eC' : t === 'parties' && !r && !m ? 'eM' : 'eN').focus();
   },
   delMaster(k) {
     const [t, id] = k.split(':'), r = DB[t].get(id), used = { marketers: () => view().parties.some(p => p.marketer_id === id) && 'This marketer has parties. Move or delete them first.', parties: () => view().orders.some(o => o.party_id === id) && 'This party has orders, so it cannot be deleted.', products: () => (view().orders.some(o => o.product_id === id) || view().prods.get(id).recv.length) && 'This product has orders or finish goods, so it cannot be deleted.' }[t]();
@@ -454,10 +467,11 @@ document.addEventListener('click', e => {
   if (d.fold) { byHover = false; setFold(d.fold, b.getAttribute('aria-expanded') !== 'true'); return; }
   if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && byHover) byHover = false; else openMenu(d.menu, b); return; }
   if (d.tab) go(() => tab = d.tab); else if (d.inv) go(() => { tab = 'inventory'; inv = d.inv; }); else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
+  else if (d.mas) go(() => { tab = 'master'; if (mas !== d.mas) { mas = d.mas; $('maSearch').value = ''; delete limits.master; } });
   else if (d.rq) go(() => { tab = 'inventory'; inv = 'requisition'; rqModes[rqView] = $('rqMode').value; rqView = d.rq; $('rqMode').value = rqModes[rqView]; });
   else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
 });
-/* after a save in Master Data its three lists go back to how they were: search boxes empty, full list, from the top */
+/* after a save in Master Data the list goes back to how it was: search box empty, full list, from the top */
 function home() {
   if (tab !== 'master') return;
   const s = $('tab-master'); $$('input[type=search]', s).forEach(i => i.value = ''); limits = {}; changed();
@@ -468,7 +482,7 @@ function home() {
 }
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target;
-  if (f.id === 'fDlg') save(f, async () => { const m = await onSave(); shut(); home(); return m; });
+  if (f.id === 'fDlg') { const next = e.submitter?.value === 'next'; save(f, async () => { const m = await onSave(); if (next) act.addMaster('', $('eM') && combos.eM.get()); else shut(); home(); return m; }); }
   else save(f, async () => { const m = await forms[f.id](); if (m) home(); return m; });
 });
 document.addEventListener('input', e => { const f = e.target.dataset.f; if (f) { clearTimeout(pending); pending = setTimeout(() => draw[f](), e.target.type === 'search' ? 120 : 0); } });
@@ -521,6 +535,6 @@ async function enter(u) {
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe();
   } catch (e) { user = null; $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
-function leave() { closeMenu(); user = null; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); ['oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'mkList', 'paList', 'prList', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
+function leave() { closeMenu(); user = null; loaded = false; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); ['oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
 sb.auth.onAuthStateChange((_, s) => setTimeout(() => s?.user ? enter(s.user) : leave(), 0));
 }
