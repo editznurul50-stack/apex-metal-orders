@@ -158,7 +158,7 @@ const draw = {
     pendingProducts();
   },
   report() {
-    $$('[data-rv]').forEach(b => b.setAttribute('aria-pressed', b.dataset.rv === repView)); const r = rowsOf.report();
+    $$('[data-rv]').forEach(b => b.setAttribute('aria-current', b.dataset.rv === repView)); const r = rowsOf.report();
     if (repView === 'summary') { const s = market(r); $('repView').innerHTML = `<div class="card"><h2>All Market Summary</h2><br>${table('summary', [['Code', 'l', x => `<span class="code">${esc(x.code)}</span>`], ['Name', 'l', x => esc(x.name)], ['Pend Qty', 'c', x => q(x.qty, 'p')], ['Parties', 'c', x => `${x.parties.size} Parties`], ['Total Value', 'r', x => `<b>${money(x.value)}</b>`]], s, 'No pending orders.')}<div class="total"><span>Total Models: ${s.length} | Qty: ${num(sum(s, x => x.qty))}</span><span>Value: <b>${money(val(s))}</b></span></div></div>`; return; }
     const g = groups(r), n = limits.report || 40;
     $('repView').innerHTML = (g.length ? `<div class="total"><span>Total Pending Qty: ${num(sum(g, x => x.qty))}</span><span>Total Value: <b>${money(val(g))}</b></span></div>` : '<div class="card empty">No pending orders.</div>') + g.slice(0, n).map((x, i) => `<div class="group"><div class="gh"><div><small>Marketer</small><b>${esc(x.marketer)}</b></div><div><small>Party</small><b class="code">${esc(x.party)}</b></div><div class="r"><small>Total Value</small>${q(x.qty, 'p')} <b>${money(x.value)}</b></div></div>${table('g' + i, [['Date', 'l', o => dmy(o.date), 'nw'], ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`], ['Name', 'l', o => esc(o.name) + note(o)], ['Order Qty', 'c', o => q(o.pend, 'p')], ['Price', 'c', o => num(o.price)], ['Disc %', 'c', o => num(o.disc) + '%'], ['After Disc', 'c', o => money(o.after)], ['Total', 'r', o => `<b>${money(o.value)}</b>`]], x.rows, '')}</div>`).join('') + (g.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="report">SHOW MORE (${g.length - n} left)</button>` : '');
@@ -202,7 +202,7 @@ const draw = {
 function render() {
   if (!user) return;
   $$('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab)); $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + tab);
-  $('subtabs').hidden = tab !== 'inventory';
+  $('subtabs').hidden = tab !== 'inventory'; $('reptabs').hidden = tab !== 'report';
   $('loadStatus').textContent = `${num(DB.products.size)} Products, ${num(DB.parties.size)} Parties, ${num(DB.orders.size)} Orders`;
   draw[tab]();
 }
@@ -368,7 +368,7 @@ async function output(kind, name, b) {
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.tab) { tab = d.tab; render(); scrollTo(0, 0); } else if (d.inv) { inv = d.inv; render(); scrollTo(0, 0); } else if (d.rv) { repView = d.rv; render(); } else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
+  if (d.tab) { tab = d.tab; render(); scrollTo(0, 0); } else if (d.inv) { inv = d.inv; render(); scrollTo(0, 0); } else if (d.rv) { repView = d.rv; render(); scrollTo(0, 0); } else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
 });
 /* after a save in Master Data its three lists go back to how they were: search boxes empty, full list, from the top */
 function home() {

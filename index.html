@@ -45,6 +45,7 @@
   <button data-tab="order">1. ORDER ENTRY</button><button data-tab="delivery">2. DELIVERY ENTRY</button><button data-tab="report">3. PENDING REPORT</button><button data-tab="history">4. ORDER HISTORY</button><button data-tab="inventory">5. INVENTORY</button><button data-tab="master">6. MASTER DATA</button><button data-tab="backup">7. BACKUP</button>
 </nav>
 <nav id="subtabs" class="tabs sub" aria-label="Inventory sections" hidden><button data-inv="opening">1. OPENING STOCK</button><button data-inv="receive">2. FINISH GOODS RECEIVE</button><button data-inv="requisition">3. PRODUCT REQUISITION</button><button data-inv="stock">4. STOCK REPORT</button></nav>
+<nav id="reptabs" class="tabs sub" aria-label="Report views" hidden><button data-rv="grouped">1. MARKETER WISE PARTY WISE</button><button data-rv="summary">2. ALL MARKET SUMMARY</button></nav>
 </div>
 
 <main>
@@ -96,7 +97,7 @@
 
 <section id="tab-report" hidden>
   <div class="card"><div class="g2"><label>Marketer Name<span class="combo"><input id="rMarketer" class="in" placeholder="All marketers"></span></label><label>Party Name<span class="combo"><input id="rParty" class="in" placeholder="All parties"></span></label></div>
-  <div class="row mt"><button class="btn seg" data-rv="grouped">1. MARKETER WISE PARTY WISE</button><button class="btn seg" data-rv="summary">2. ALL MARKET SUMMARY</button><span class="grow"></span><button class="btn sm dark" data-act="clearRep">CLEAR FILTER</button><button class="btn xl" data-xls="report">EXCEL</button><button class="btn pdf" data-pdf="report">PDF</button></div></div>
+  <div class="row mt"><span class="grow"></span><button class="btn sm dark" data-act="clearRep">CLEAR FILTER</button><button class="btn xl" data-xls="report">EXCEL</button><button class="btn pdf" data-pdf="report">PDF</button></div></div>
   <div id="repView"></div>
 </section>
 
@@ -148,6 +149,6 @@
 <script src="vendor/supabase.js?v=41d8bb734a"></script>
 <script src="reports.js?v=ac133f0247"></script>
 <script src="oldapp.js?v=562428c5cc"></script>
-<script src="app.js?v=0a83ae9d08"></script>
+<script src="app.js?v=549229b9de"></script>
 </body>
 </html>
