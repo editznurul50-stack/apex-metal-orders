@@ -14,11 +14,12 @@ window.OldApp = (() => {
     if (Array.isArray(j.orders) && Array.isArray(j.products)) return { kind: 'old', data: j };
     throw new Error('This file is not an APEX backup.');
   }
-  async function sheets(file) {
+  /* pct: a cell with Excel's percent look holds 0.05 for 5%, so it is given back as 5% */
+  async function sheets(file, pct) {
     const E = await Reports.excel(), wb = new E.Workbook();
     try { await wb.xlsx.load(await file.arrayBuffer()); } catch { throw new Error(`${file.name} could not be read. Save it as .xlsx and try again.`); }
     const val = v => v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === 'object' ? (v.richText ? v.richText.map(x => x.text).join('') : v.result ?? v.text ?? '') : v;
-    return wb.worksheets.map(ws => { const rows = []; ws.eachRow({ includeEmpty: true }, r => { const a = []; for (let i = 1; i <= ws.columnCount; i++) a.push(val(r.getCell(i).value)); rows.push(a); }); return rows; });
+    return wb.worksheets.map(ws => { const rows = []; ws.eachRow({ includeEmpty: true }, r => { const a = []; for (let i = 1; i <= ws.columnCount; i++) { const c = r.getCell(i), v = val(c.value); a.push(pct && typeof v === 'number' && /%/.test(c.numFmt || '') ? Math.round(v * 1e6) / 1e4 + '%' : v); } rows.push(a); }); return rows; });
   }
   function openings(rows) {
     for (let i = 0; i < Math.min(rows.length, 15); i++) {

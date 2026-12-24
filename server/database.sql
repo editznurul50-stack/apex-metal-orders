@@ -13,13 +13,17 @@ create table public.apex_access_codes (
 create table public.apex_marketers (
   id uuid primary key default gen_random_uuid(),
   name text not null unique check (length(trim(name)) between 1 and 200),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  designation text not null default '' check (length(designation) <= 200),
+  area text not null default '' check (length(area) <= 200)
 );
 create table public.apex_parties (
   id uuid primary key default gen_random_uuid(),
   marketer_id uuid not null references public.apex_marketers(id),
   name text not null check (length(trim(name)) between 1 and 200),
   created_at timestamptz not null default now(),
+  address text not null default '' check (length(address) <= 500),
+  discount_pct numeric(7,4) not null default 0 check (discount_pct between 0 and 100),
   unique (marketer_id, name)
 );
 create table public.apex_products (
@@ -236,8 +240,9 @@ begin
   delete from public.apex_parties where true;
   delete from public.apex_marketers where true;
   delete from public.apex_products where true;
-  insert into public.apex_marketers select * from jsonb_populate_recordset(null::public.apex_marketers, p->'marketers');
-  insert into public.apex_parties select * from jsonb_populate_recordset(null::public.apex_parties, p->'parties');
+  -- backups made before these details existed get them empty
+  insert into public.apex_marketers select r.* from jsonb_array_elements(p->'marketers') e, jsonb_populate_record(null::public.apex_marketers, '{"designation":"","area":""}'::jsonb || e) r;
+  insert into public.apex_parties select r.* from jsonb_array_elements(p->'parties') e, jsonb_populate_record(null::public.apex_parties, '{"address":"","discount_pct":0}'::jsonb || e) r;
   insert into public.apex_products select * from jsonb_populate_recordset(null::public.apex_products, p->'products');
   insert into public.apex_orders select * from jsonb_populate_recordset(null::public.apex_orders, p->'orders');
   insert into public.apex_deliveries select * from jsonb_populate_recordset(null::public.apex_deliveries, p->'deliveries');

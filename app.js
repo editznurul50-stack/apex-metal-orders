@@ -89,8 +89,10 @@ const mkItems = () => view().marketers.map(m => ({ id: m.id, label: m.name }));
 const paItems = m => () => view().parties.filter(p => !m() || p.marketer_id === m().id).map(p => ({ id: p.id, label: p.name, html: `<b>${esc(p.name)}</b>${m() ? '' : ' ' + esc(p.marketer)}` }));
 const prItems = () => view().products.map(p => ({ id: p.id, label: `${p.code} - ${p.name}`, html: `<b>${esc(p.code)}</b> - ${esc(p.name)} - ${money(p.price)}` }));
 
-combo('oMarketer', { items: mkItems, pick: () => { combos.oParty.set(null); $('oParty').focus(); }, clear: () => combos.oParty.set(null) });
-combo('oParty', { items: paItems(() => combos.oMarketer.get()), pick: x => { const p = DB.parties.get(x.id); if (!combos.oMarketer.get()) combos.oMarketer.set(mkItems().find(m => m.id === p.marketer_id)); $('oProduct').focus(); } });
+/* the discount kept with the party is written in the order by itself; it can still be changed for one order */
+const partyDisc = () => +DB.parties.get(combos.oParty.get()?.id)?.discount_pct || 0, useDisc = () => { $('oDisc').value = partyDisc(); orderInfo(); };
+combo('oMarketer', { items: mkItems, pick: () => { combos.oParty.set(null); useDisc(); $('oParty').focus(); }, clear: () => { combos.oParty.set(null); useDisc(); } });
+combo('oParty', { items: paItems(() => combos.oMarketer.get()), pick: x => { const p = DB.parties.get(x.id); if (!combos.oMarketer.get()) combos.oMarketer.set(mkItems().find(m => m.id === p.marketer_id)); useDisc(); $('oProduct').focus(); }, clear: useDisc });
 combo('oProduct', { items: prItems, pick: x => { $('oPrice').value = +DB.products.get(x.id).price; orderInfo(); $('oQty').focus(); }, clear: orderInfo });
 combo('dMarketer', { items: mkItems, pick: () => { combos.dParty.set(null); pendingProducts(); $('dParty').focus(); }, clear: () => { combos.dParty.set(null); pendingProducts(); } });
 combo('dParty', { items: paItems(() => combos.dMarketer.get()), pick: x => { const p = DB.parties.get(x.id); if (!combos.dMarketer.get()) combos.dMarketer.set(mkItems().find(m => m.id === p.marketer_id)); pendingProducts(); draw.delivery(); $('dProduct').focus(); }, clear: () => { pendingProducts(); draw.delivery(); } });
@@ -112,10 +114,11 @@ function table(key, cols, rows, empty) {
 }
 
 /* the three lists of Master Data */
+const pct = n => `${+(+n || 0).toFixed(4)}%`, none = '<span class="none">-</span>', small = (...a) => a.some(Boolean) ? `<small class="under">${a.filter(Boolean).map(esc).join('<br>')}</small>` : ''; /* on a phone the details stand under the name */
 const masters = {
   products: { one: 'Product', many: 'Products', hint: 'Search Code / Name', find: r => [r.code, r.name], cols: () => [['Code', 'l', r => `<b class="code">${esc(r.code)}</b>`, 'nw'], ['Product Name', 'l', r => esc(r.name)], ['Price', 'r', r => num(r.price)]] },
-  parties: { one: 'Party', many: 'Parties', hint: 'Search Party / Marketer', find: r => [r.name, r.marketer], cols: () => [['Party Name', 'l', r => esc(r.name)], ['Marketer', 'l', r => esc(r.marketer)]] },
-  marketers: { one: 'Marketer', many: 'Marketers', hint: 'Search Marketer', find: r => [r.name], cols: v => { const n = new Map(); v.parties.forEach(p => n.set(p.marketer_id, (n.get(p.marketer_id) || 0) + 1)); return [['Marketer Name', 'l', r => esc(r.name)], ['Parties', 'c', r => q(n.get(r.id) || 0, 'l')]]; } }
+  parties: { one: 'Party', many: 'Parties', hint: 'Search Party / Address / Marketer', find: r => [r.name, r.address, r.marketer], cols: () => [['Party Name', 'l', r => esc(r.name) + small(r.address, r.marketer)], ['Address', 'l', r => esc(r.address) || none], ['Marketer', 'l', r => esc(r.marketer)], ['Discount', 'c', r => `<span class="q ${+r.discount_pct ? 'a' : 'l'}">${pct(r.discount_pct)}</span>`]] },
+  marketers: { one: 'Marketer', many: 'Marketers', hint: 'Search Marketer / Designation / Area', find: r => [r.name, r.designation, r.area], cols: v => { const n = new Map(); v.parties.forEach(p => n.set(p.marketer_id, (n.get(p.marketer_id) || 0) + 1)); return [['Marketer Name', 'l', r => esc(r.name) + small(r.designation, r.area)], ['Designation', 'l', r => esc(r.designation) || none], ['Area', 'l', r => esc(r.area) || none], ['Parties', 'c', r => q(n.get(r.id) || 0, 'l')]]; } }
 };
 
 /* ---------- filters: the same rows feed the screen, Excel and PDF ---------- */
@@ -238,7 +241,7 @@ const draw = {
     const v = view(), w = masters[mas], text = $('maSearch').value, rows = v[mas].filter(r => has(text, ...w.find(r))), all = v[mas].length;
     $('maTitle').textContent = w.many; $('maAdd').textContent = '+ ADD ' + w.one.toUpperCase(); $('maSearch').placeholder = w.hint; $('maSearch').setAttribute('aria-label', w.hint);
     $('maCount').textContent = !loaded ? '' : rows.length === all ? `Total: ${num(all)}` : `${num(rows.length)} of ${num(all)}`;
-    $('maTable').innerHTML = table('master', [...w.cols(v), ['Action', 'c', r => `<div class="row">${btn('EDIT', 'editMaster', mas + ':' + r.id)}${btn('DELETE', 'delMaster', mas + ':' + r.id, 'red')}</div>`]], rows, all ? 'Nothing matches your search.' : loaded ? 'Nothing here yet.' : 'Loading your data...');
+    $('maTable').dataset.kind = mas; $('maTable').innerHTML = table('master', [...w.cols(v), ['Action', 'c', r => `<div class="row">${btn('EDIT', 'editMaster', mas + ':' + r.id)}${btn('DELETE', 'delMaster', mas + ':' + r.id, 'red')}</div>`]], rows, all ? 'Nothing matches your search.' : loaded ? 'Nothing here yet.' : 'Loading your data...');
   },
   async backup() {
     $('autoDl').checked = autoDl();
@@ -262,6 +265,7 @@ function render() {
 
 /* ---------- order and delivery forms ---------- */
 function orderInfo() {
+  const d = nq('oDisc') || 0; $('oDiscNote').textContent = combos.oParty.get() ? d === partyDisc() ? 'Party discount' : `Changed (party: ${pct(partyDisc())})` : ''; $('oDiscNote').classList.toggle('changed', d !== partyDisc());
   const x = combos.oProduct.get(), p = x && view().prods.get(x.id); $('oInfo').hidden = !p; $('oCalc').hidden = !p; if (!p) return;
   $('oInfo').textContent = `Default Price: ${num(p.price)} | Stock: ${num(p.stock)} | Pending in other orders: ${num(p.pend)}`;
   const price = nq('oPrice') || 0, after = price * (1 - (nq('oDisc') || 0) / 100);
@@ -286,7 +290,7 @@ const forms = {
     const pa = combos.oParty.get(), pr = combos.oProduct.get(), qty = nq('oQty'), price = nq('oPrice'), disc = nq('oDisc') || 0;
     need(combos.oMarketer.get(), 'Select a marketer.', 'oMarketer'); need(pa, 'Select a party.', 'oParty'); need(pr, 'Select a product.', 'oProduct'); need(qty > 0, 'Enter the quantity.', 'oQty'); need(price >= 0, 'Enter the price.', 'oPrice'); need(disc >= 0 && disc <= 100, 'Discount must be 0 to 100.', 'oDisc'); need($('orderDate').value, 'Select the order date.', 'orderDate');
     put('orders', await run(sb.from('apex_orders').insert({ order_date: $('orderDate').value, party_id: pa.id, product_id: pr.id, qty, price, default_price: DB.products.get(pr.id).price, discount_pct: disc, note: $('oNote').value.trim() }).select()));
-    combos.oProduct.set(null); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); $('oDisc').value = 0; orderInfo(); $('oProduct').focus(); return 'Order added';
+    combos.oProduct.set(null); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); useDisc(); $('oProduct').focus(); return 'Order added';
   },
   fDelivery: async () => {
     const pa = combos.dParty.get(), pr = $('dProduct').value, qty = nq('dQty'), d = $('dDate').value;
@@ -350,12 +354,13 @@ const act = {
   editMaster(k, m) {
     const [t, id] = k.split(':'), r = id ? DB[t].get(id) : null, w = masters[t], name = n => field('eN', n, r ? r.name : '', `maxlength="${t === 'products' ? 300 : 200}" required`);
     dialog(`${r ? 'Edit' : 'Add'} ${w.one}`, {
-      marketers: () => name('Marketer Name'),
-      parties: () => `<label>Marketer Name<span class="combo"><input id="eM" class="in" placeholder="Type, then Arrow + Enter"></span></label>${name('Party Name')}`,
+      marketers: () => name('Marketer Name') + field('eDe', 'Designation', r?.designation || '', 'maxlength="200"') + field('eAr', 'Area', r?.area || '', 'maxlength="200"'),
+      parties: () => `<label>Marketer Name<span class="combo"><input id="eM" class="in" placeholder="Type, then Arrow + Enter"></span></label>${name('Party Name')}${field('eAd', 'Party Address', r?.address || '', 'maxlength="500"')}${field('eDi', 'Discount %', +r?.discount_pct || 0, numeric + ' max="100"')}<p class="muted mt">The discount comes by itself in new orders of this party. It can be changed in each order. Old orders keep their discount.</p>`,
       products: () => `<div class="g2">${field('eC', 'Code', r ? r.code : '', 'maxlength="60" required')}${field('eP', 'Price', r ? +r.price : '', numeric)}</div>${name('Product Name')}${r ? '<p class="muted mt">A new price is used for new orders. Old orders keep their price.</p>' : ''}`
     }[t](), { side: true, next: !r, save: async () => {
       const v = { name: $('eN').value.trim() }; need(v.name, 'Enter the name.', 'eN');
-      if (t === 'parties') { need(combos.eM.get(), 'Select a marketer from the list.', 'eM'); v.marketer_id = combos.eM.get().id; }
+      if (t === 'parties') { need(combos.eM.get(), 'Select a marketer from the list.', 'eM'); v.marketer_id = combos.eM.get().id; v.address = $('eAd').value.trim(); v.discount_pct = nq('eDi') || 0; need(v.discount_pct >= 0 && v.discount_pct <= 100, 'Discount must be 0 to 100.', 'eDi'); }
+      if (t === 'marketers') { v.designation = $('eDe').value.trim(); v.area = $('eAr').value.trim(); }
       if (t === 'products') { v.code = $('eC').value.trim(); v.price = nq('eP'); need(v.code, 'Enter the code.', 'eC'); }
       const db = sb.from('apex_' + t); put(t, await run(r ? db.update(v).eq('id', id).select() : db.insert(v).select())); return r ? 'Saved' : w.one + ' added';
     } });
@@ -396,29 +401,30 @@ onFiles('fileOpening', async ([f]) => {
 });
 /* the file is checked first and the changes are shown; nothing is saved until IMPORT is pressed */
 onFiles('fileMaster', async ([f]) => {
-  toast('Reading the file...'); const { got, report } = Master.read(await OldApp.sheets(f)); $('toast').hidden = true;
+  toast('Reading the file...'); const { got, report } = Master.read(await OldApp.sheets(f, true)); $('toast').hidden = true;
   const kinds = Object.keys(masters).filter(k => got[k]), stop = text => dialog('This file cannot be imported', `<p class="muted">${text}</p>`), help = `Press TEMPLATE to get an empty ${masters[mas].many} file, paste your data into it, and import that file.`;
   if (!kinds.length) return stop(report ? `This looks like a report, not a list. ${help}` : `The headings in this file are not known. ${help}`);
   if (kinds.every(k => !got[k].rows.length && !got[k].skip.length)) return stop('The headings are right, but there is no data under them.');
-  const { lists, marketers } = Master.plan({ marketers: [...DB.marketers.values()], parties: [...DB.parties.values()], products: [...DB.products.values()] }, got);
+  const { lists, save: rows } = Master.plan({ marketers: [...DB.marketers.values()], parties: [...DB.parties.values()], products: [...DB.products.values()] }, got);
   const some = (title, a, n, f) => a.length ? `<h4>${title}</h4><ul>${a.slice(0, n).map(x => `<li>${f(x)}</li>`).join('')}${a.length > n ? `<li>and ${num(a.length - n)} more</li>` : ''}</ul>` : '', arrow = (a, b) => `${esc(a)} <b>&rarr; ${esc(b)}</b>`;
   const block = k => {
-    const l = lists[k], add = { products: x => `<b>${esc(x.code)}</b> - ${esc(x.name)}, price ${num(x.price)}`, parties: x => `<b>${esc(x.name)}</b>, ${esc(x.marketer)}`, marketers: x => `<b>${esc(x.name)}</b>` }[k];
-    return `<h3>${masters[k].many}</h3><div class="tiles">${[['New', l.add.length, 'in'], ...(k === 'products' ? [['Changed', l.change.length, 'out']] : []), ['No change', l.same, ''], ['Left out', l.skip.length, 'bad']].map(([t, n, c]) => `<div class="tile ${n ? c : ''}"><small>${t}</small><b>${num(n)}</b></div>`).join('')}</div>`
+    const l = lists[k], add = { products: x => `<b>${esc(x.code)}</b> - ${esc(x.name)}, price ${num(x.price)}`, parties: x => `<b>${esc(x.name)}</b>, ${esc(x.marketer)}${x.address ? ', ' + esc(x.address) : ''}, discount ${pct(x.discount_pct)}`, marketers: x => [`<b>${esc(x.name)}</b>`, esc(x.designation), esc(x.area)].filter(Boolean).join(', ') }[k];
+    const show = { price: num, discount_pct: pct }, title = { discount_pct: 'discount' };
+    return `<h3>${masters[k].many}</h3><div class="tiles">${[['New', l.add.length, 'in'], ['Changed', l.change.length, 'out'], ['No change', l.same, ''], ['Left out', l.skip.length, 'bad']].map(([t, n, c]) => `<div class="tile ${n ? c : ''}"><small>${t}</small><b>${num(n)}</b></div>`).join('')}</div>`
       + l.notes.map(n => `<p class="muted">${esc(n)}</p>`).join('') + some('New', l.add, 5, add) + some('New marketers, added with their parties', l.marketers || [], 8, x => `<b>${esc(x)}</b>`)
-      + some('Changed', l.change, 8, x => `<b>${esc(x.code)}</b> - ${[x.name !== x.was.name && `name ${arrow(x.was.name, x.name)}`, x.price !== x.was.price && `price ${arrow(num(x.was.price), num(x.price))}`].filter(Boolean).join(', ')}`)
+      + some('Changed', l.change, 8, x => `<b>${esc(x.code || x.name)}</b> - ${Object.keys(x.was).filter(f => x[f] !== x.was[f]).map(f => `${title[f] || f} ${arrow((show[f] || String)(x.was[f]) || 'empty', (show[f] || String)(x[f]))}`).join(', ')}`)
       + some('Left out of the import', l.skip.sort((a, b) => a.row - b.row), 8, x => `Row ${num(x.row)}: ${esc(x.why)}`);
   };
-  const rows = [...(lists.products?.add || []), ...(lists.products?.change || [])].map(({ code, name, price }) => ({ code, name, price })), parties = lists.parties?.add || [], total = rows.length + marketers.length + parties.length;
+  const total = rows.products.length + rows.marketers.length + rows.parties.length;
   const body = (got.loose ? '<p class="muted">This file has no headings, so its columns were read as Code, Name, Price. Check the lines below.</p>' : '') + kinds.map(block).join('') + `<p class="info">${total ? 'Nothing is deleted. A backup is saved before the import.' : 'There is nothing to import. Everything that can be used is already in the system.'}</p>`;
   dialog('Check before import', `<div class="review">${body}</div>`, total ? { ok: 'IMPORT', save: async () => {
     await run(sb.rpc('apex_backup_now'));
     const up = async (t, a, key) => { for (let i = 0; i < a.length; i += 500) await run(sb.from('apex_' + t).upsert(a.slice(i, i + 500), { onConflict: key })); };
     try {
-      await up('products', rows, 'code'); await up('marketers', marketers.map(name => ({ name })), 'name');
-      if (parties.length) { await loadAll(); const ids = new Map([...DB.marketers.values()].map(m => [m.name, m.id])); await up('parties', parties.map(p => ({ marketer_id: ids.get(p.marketer), name: p.name })), 'marketer_id,name'); }
+      await up('products', rows.products, 'code'); await up('marketers', rows.marketers, 'name');
+      if (rows.parties.length) { await loadAll(); const ids = new Map([...DB.marketers.values()].map(m => [m.name, m.id])); await up('parties', rows.parties.map(({ marketer, ...p }) => ({ marketer_id: ids.get(marketer), ...p })), 'marketer_id,name'); }
     } finally { await loadAll(); }
-    if (!got[mas]) mas = kinds[0]; const changes = lists.products?.change.length || 0;
+    if (!got[mas]) mas = kinds[0]; const changes = kinds.reduce((n, k) => n + lists[k].change.length, 0);
     return `Import finished: ${num(total - changes)} added${changes ? `, ${num(changes)} changed` : ''}`;
   } } : {});
 });
@@ -447,7 +453,7 @@ const reports = {
   },
   stock() { const r = rowsOf.stock(), a = $('stFrom').value, b = $('stTo').value; return { n: r.length, title: 'STOCK REPORT', file: 'Stock_Report', info: `${a || b ? `From ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : 'All dates'} | Total Products: ${r.length}`, parts: [{ cols: [C('CODE', 14, 'c'), C('PRODUCT NAME', 42), C('OPENING', 13, 'c'), C('RECEIVE', 13, 'c'), C('DELIVERY', 13, 'c'), C('CURRENT STOCK', 17, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening, p.receive, p.delivery, p.closing]) }] }] }; },
   template() { const r = view().products; return { n: r.length, plain: true, title: 'OPENING', file: 'Opening_Template', parts: [{ cols: [C('PRODUCT CODE', 18), C('PRODUCT NAME', 42), C('OPENING QTY', 16, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening]) }] }] }; },
-  master() { const v = view(); return { n: v.marketers.length + v.products.length, title: 'MASTER DATA', file: 'Master', info: stamp(), parts: [{ name: 'Marketers', cols: [C('Marketer', 40)], sections: [{ rows: v.marketers.map(m => [m.name]) }] }, { name: 'Parties', cols: [C('Party', 40), C('Marketer', 30)], sections: [{ rows: v.parties.map(p => [p.name, p.marketer]) }] }, { name: 'Products', cols: [C('Code', 14), C('Name', 42), C('Price', 14, 'r')], sections: [{ rows: v.products.map(p => [p.code, p.name, p.price]) }] }] }; }
+  master() { const v = view(); return { n: v.marketers.length + v.products.length, title: 'MASTER DATA', file: 'Master', info: stamp(), parts: [{ name: 'Marketers', cols: [C('Marketer', 36), C('Designation', 28), C('Area', 28)], sections: [{ rows: v.marketers.map(m => [m.name, m.designation || '', m.area || '']) }] }, { name: 'Parties', cols: [C('Party', 36), C('Address', 42), C('Marketer', 26), C('Discount %', 13, 'c')], sections: [{ rows: v.parties.map(p => [p.name, p.address || '', p.marketer, +p.discount_pct || 0]) }] }, { name: 'Products', cols: [C('Code', 14), C('Name', 42), C('Price', 14, 'r')], sections: [{ rows: v.products.map(p => [p.code, p.name, p.price]) }] }] }; }
 };
 async function output(kind, name, b) {
   const rep = reports[name](); if (!rep.n) return toast('There is nothing to export.', true); rep.file += '_' + today(); b.disabled = true;
