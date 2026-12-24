@@ -391,13 +391,14 @@ async function output(kind, name, b) {
 }
 
 /* ---------- events ---------- */
-const go = f => { clearTimeout(hoverTimer); closeMenu(); f(); render(); scrollTo(0, 0); };
+const go = f => { clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); f(); render(); scrollTo(0, 0); };
 /* the lists that drop down from PENDING REPORT and INVENTORY */
 let menuOf = null, byHover = false, hoverTimer = 0;
-function closeMenu(back) { if (!menuOf) return; $('menu-' + menuOf.dataset.menu).hidden = true; menuOf.setAttribute('aria-expanded', 'false'); byHover = false; if (back) menuOf.focus(); menuOf = null; }
+function setFold(name, open) { const b = $$('[data-fold]').find(x => x.dataset.fold === name), f = $('fold-' + name); b.setAttribute('aria-expanded', open); f.hidden = !open; if (open) f.lastElementChild.scrollIntoView({ block: 'nearest' }); }
+function closeMenu(back) { if (!menuOf) return; $('menu-' + menuOf.dataset.menu).hidden = true; menuOf.setAttribute('aria-expanded', 'false'); byHover = false; if (back) menuOf.focus({ preventScroll: true }); menuOf = null; }
 function openMenu(name, b, first) {
   const same = menuOf === b; closeMenu(); if (same && !first) return;
-  const m = $('menu-' + name), h = $('head').getBoundingClientRect(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); m.hidden = false; const r = b.getBoundingClientRect(), top = r.bottom - h.top + 6;
+  const m = $('menu-' + name), h = $('head').getBoundingClientRect(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); m.hidden = false; $$('[data-fold]', m).forEach(x => setFold(x.dataset.fold, !!$('fold-' + x.dataset.fold).querySelector('[aria-current=true]'))); m.scrollTop = 0; const r = b.getBoundingClientRect(), top = r.bottom - h.top + 6;
   m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; m.style.top = top + 'px'; m.style.maxHeight = Math.max(160, innerHeight - r.bottom - 16) + 'px';
   b.setAttribute('aria-expanded', 'true'); menuOf = b; if (first) (m.querySelector('[aria-current=true]') || m.querySelector('button')).focus();
 }
@@ -412,11 +413,12 @@ document.addEventListener('keydown', e => {
   const b = e.target.closest?.('[data-menu]'), m = e.target.closest?.('.menu');
   if (e.key === 'Escape' && menuOf) { e.preventDefault(); closeMenu(true); } else if (e.key === 'Tab') closeMenu();
   else if (b && e.key === 'ArrowDown') { e.preventDefault(); openMenu(b.dataset.menu, b, true); }
-  else if (m && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); const l = $$('button', m), i = l.indexOf(e.target); l[{ ArrowDown: (i + 1) % l.length, ArrowUp: (i - 1 + l.length) % l.length, Home: 0, End: l.length - 1 }[e.key]].focus(); }
+  else if (m && menuOf && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); const l = $$('button', m).filter(x => x.offsetParent), i = l.indexOf(e.target); l[{ ArrowDown: (i + 1) % l.length, ArrowUp: (i - 1 + l.length) % l.length, Home: 0, End: l.length - 1 }[e.key]].focus(); }
 });
 addEventListener('resize', () => closeMenu()); $('tabs').addEventListener('scroll', () => { if (menuOf) { const r = menuOf.getBoundingClientRect(), m = $('menu-' + menuOf.dataset.menu), h = $('head').getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; } }, { passive: true });
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.fold) { byHover = false; setFold(d.fold, b.getAttribute('aria-expanded') !== 'true'); return; }
   if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && byHover) byHover = false; else openMenu(d.menu, b); return; }
   if (d.tab) go(() => tab = d.tab); else if (d.inv) go(() => { tab = 'inventory'; inv = d.inv; }); else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
   else if (d.rq) go(() => { tab = 'inventory'; inv = 'requisition'; rqModes[rqView] = $('rqMode').value; rqView = d.rq; $('rqMode').value = rqModes[rqView]; });

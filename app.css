@@ -93,7 +93,7 @@ select.in option::checkmark{color:inherit}
 .tabs button[aria-expanded=true]{border-color:var(--teal);box-shadow:0 0 0 3px #00808029}.tabs button[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
 .menu{position:absolute;z-index:70;width:max-content;min-width:270px;max-width:calc(100% - 16px);overflow:auto;padding:8px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 6px #004d4d1f,0 22px 48px #004d4d38;animation:drop .16s cubic-bezier(.2,.7,.3,1)}
 @keyframes drop{from{opacity:0;transform:translateY(-8px)}}
-.menu p{padding:9px 10px 5px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.menu button+p{margin-top:8px;padding-top:13px;border-top:1px solid var(--line)}
+#menu-inventory{width:364px}
 .menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 34px 8px 10px;border:0;border-radius:11px;background:none;color:var(--ink);text-align:left;cursor:pointer;outline:none;position:relative;transition:background .12s}
 .menu svg{flex:none;width:36px;height:36px;padding:8px;border-radius:10px;background:var(--tint2);color:var(--teal);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:background .12s,color .12s}
 .menu b{display:block;font-size:14.5px;font-weight:600;line-height:1.3}.menu small{display:block;font-size:12.5px;font-weight:400;line-height:1.35;color:var(--mute)}
@@ -102,3 +102,7 @@ select.in option::checkmark{color:inherit}
 .menu button[aria-current=true]{background:var(--tint)}.menu button[aria-current=true] b{color:var(--teal);font-weight:700}
 .menu button[aria-current=true]::after{content:"";position:absolute;right:15px;top:50%;width:6px;height:11px;margin-top:-8px;border:solid var(--teal);border-width:0 2.500px 2.500px 0;transform:rotate(45deg)}
 @media(min-width:601px) and (max-width:1120px){.tabs{gap:6px}.tabs button{padding:0 14px}.tabs button[data-menu]{gap:7px;padding-right:12px}}
+.fold{margin:2px 0 4px 27px;padding-left:9px;border-left:2px solid var(--line)}
+.menu button[data-fold]::after{content:"";position:absolute;right:16px;top:50%;width:7px;height:7px;margin-top:-6px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
+.menu button[data-fold][aria-expanded=true]::after{transform:translateY(3px) rotate(225deg);border-color:var(--teal)}.menu button[data-fold][aria-expanded=true] b{color:var(--teal)}
+.fold .fold{margin-left:23px}.menu .fold .fold b{white-space:nowrap}.fold svg{width:32px;height:32px;padding:7px}.fold button{min-height:48px;padding-top:6px;padding-bottom:6px}
