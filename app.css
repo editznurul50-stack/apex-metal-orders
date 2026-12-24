@@ -106,3 +106,10 @@ select.in option::checkmark{color:inherit}
 .menu button[data-fold]::after{content:"";position:absolute;right:16px;top:50%;width:7px;height:7px;margin-top:-6px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
 .menu button[data-fold][aria-expanded=true]::after{transform:translateY(3px) rotate(225deg);border-color:var(--teal)}.menu button[data-fold][aria-expanded=true] b{color:var(--teal)}
 .fold .fold{margin-left:23px}.menu .fold .fold b{white-space:nowrap}.fold svg{width:32px;height:32px;padding:7px}.fold button{min-height:48px;padding-top:6px;padding-bottom:6px}
+/* product report */
+.pmbar .combo{flex:1 1 260px}#pmOwn{flex:1 1 100%}.pmbar select:disabled{opacity:.5;cursor:default}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.tile{padding:13px 16px;border:1.5px solid var(--line);border-radius:14px;background:var(--tint)}.tile small{display:block;font-size:13px;font-weight:500;color:var(--mute)}.tile b{font-size:25px;line-height:1.35;color:var(--deep)}
+.tile.in b{color:var(--green)}.tile.out b{color:var(--amber)}.tile.now{background:var(--teal);border-color:var(--teal)}.tile.now b,.tile.now small{color:#fff}
+.pmhead{margin:16px 0 10px;font-size:15px;color:var(--deep)}
+@media(max-width:600px){.tiles{grid-template-columns:repeat(2,1fr)}.tile{padding:10px 13px}.tile b{font-size:21px}}

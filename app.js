@@ -98,6 +98,7 @@ combo('rParty', { items: paItems(() => combos.rMarketer.get()), pick: () => draw
 combo('hMarketer', { items: mkItems, pick: () => { combos.hParty.set(null); draw.history(); }, clear: () => { combos.hParty.set(null); draw.history(); } });
 combo('hParty', { items: paItems(() => combos.hMarketer.get()), pick: () => draw.history(), clear: () => draw.history() });
 combo('fgProduct', { items: prItems, pick: () => $('fgQty').focus() });
+combo('pmProduct', { items: prItems, pick: () => draw.inventory(), clear: () => draw.inventory() });
 combo('paMarketer', { items: mkItems, pick: () => $('paName').focus() });
 
 /* ---------- tables ---------- */
@@ -112,6 +113,12 @@ function table(key, cols, rows, empty) {
 
 /* ---------- filters: the same rows feed the screen, Excel and PDF ---------- */
 const pick = (m, p) => o => (!combos[m].get() || o.marketer_id === combos[m].get().id) && (!combos[p].get() || o.party_id === combos[p].get().id);
+/* the first and last day of the chosen period of the product report; '' is no limit */
+function period() {
+  const t = today(), [y, m, d] = t.split('-').map(Number), day = (a, b, x) => new Date(Date.UTC(a, b, x)).toISOString().slice(0, 10), last = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
+  return { today: [t, t], week: [day(y, m - 1, d - 6), t], month: [day(y, m - 2, Math.min(d, last) + 1), t], this: [day(y, m - 1, 1), t], prev: [day(y, m - 2, 1), day(y, m - 1, 0)], year: [day(y, 0, 1), t], all: ['', ''], own: [$('pmFrom').value, $('pmTo').value] }[$('pmPeriod').value];
+}
+const monthName = k => new Date(k + '-01T00:00:00Z').toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const rqModes = { product: 'all', party: 'only' }, rqOrders = () => { const a = $('rqFrom').value, b = $('rqTo').value; return view().orders.filter(o => o.pend > 0 && (!a || o.date >= a) && (!b || o.date <= b)); };
 /* stock below zero belongs to no party (only a restored old backup can hold it), so it is shown on its own */
 const rqBelow = () => $('rqSearch').value.trim() ? 0 : sum(view().products, p => Math.max(0, -p.stock));
@@ -138,6 +145,18 @@ const rowsOf = {
       x.order = r3(x.order + o.pend); x.from = r3(x.from + from); x.req = r3(x.order - x.from);
     });
     return [...g.values()].map(p => { const rows = [...p.items.values()].filter(x => (all || x.req > 0) && has(s, p.party, p.marketer, x.code, x.name)).sort((x, y) => byCode(x.code, y.code)); return { ...p, rows, order: sum(rows, x => x.order), from: sum(rows, x => x.from), req: sum(rows, x => x.req) }; }).filter(p => p.rows.length).sort((x, y) => natural(x.marketer, y.marketer) || natural(x.party, y.party));
+  },
+  movement() {
+    const [a, b] = period(), end = b || '9999', monthly = $('pmBy').value === 'month', chosen = combos.pmProduct.get(), one = chosen && view().prods.get(chosen.id);
+    const work = p => {
+      const before = (l, k) => a ? sum(l.filter(x => x[k] < a), x => +x.qty) : 0, opening = r3(p.opening + before(p.recv, 'receive_date') - before(p.out, 'delivery_date')), g = new Map();
+      const add = (l, k, to) => l.forEach(x => { if (x[k] < a || x[k] > end) return; const key = monthly ? x[k].slice(0, 7) : x[k], r = g.get(key) || g.set(key, { key, receive: 0, sold: 0 }).get(key); r[to] = r3(r[to] + +x.qty); });
+      add(p.recv, 'receive_date', 'receive'); add(p.out, 'delivery_date', 'sold');
+      let stock = opening; const rows = [...g.values()].sort((x, y) => x.key < y.key ? -1 : 1).map(r => ({ ...r, stock: stock = r3(stock + r.receive - r.sold) }));
+      return { id: p.id, code: p.code, name: p.name, opening, receive: sum(rows, r => r.receive), sold: sum(rows, r => r.sold), closing: stock, rows };
+    };
+    const list = (one ? [one] : view().products).map(work), t = k => sum(list, x => x[k]);
+    return { a, b, monthly, one: one ? list[0] : null, list: list.filter(x => x.rows.length), opening: t('opening'), receive: t('receive'), sold: t('sold'), closing: t('closing'), dates: a || b ? `${a === b ? dmy(a) : `${dmy(a) || 'Start'} to ${dmy(b) || 'now'}`}` : 'All dates' };
   },
   stock() {
     const a = $('stFrom').value, b = $('stTo').value || '9999', inn = (d, from, to) => d >= from && d <= to;
@@ -182,7 +201,7 @@ const draw = {
     $('hisTotal').innerHTML = `<span>Total Order: ${num(sum(r, o => o.qty))} | Total Delivery: ${num(sum(r, o => o.del))} | Total Pending: ${num(sum(r, o => o.pend))}</span><span>Records: ${num(r.length)}</span>`;
   },
   inventory() {
-    ['opening', 'receive', 'requisition', 'stock'].forEach(i => $('inv-' + i).hidden = i !== inv);
+    ['opening', 'receive', 'requisition', 'stock', 'movement'].forEach(i => $('inv-' + i).hidden = i !== inv);
     const code = p => `<span class="code">${esc(p.code)}</span>`;
     if (inv === 'opening') $('opTable').innerHTML = table('opening', [['Product Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening Qty', 'c', p => q(p.opening, 'l')], ['Current Stock', 'c', p => q(p.stock, p.stock > 0 ? 't' : 'p')], ['Action', 'c', p => btn('EDIT', 'editOpening', p.id)]], view().products.filter(p => has($('opSearch').value, p.code, p.name)), 'No products yet. Add them in Master Data.');
     if (inv === 'receive') {
@@ -197,6 +216,14 @@ const draw = {
         const g = rowsOf.partyRequisition(), n = limits.rqParty || 40; $('rqTotal').innerHTML = `<span>Total Parties: ${num(g.length)}</span>${rqBelow() ? `<span>Stock below zero (no party): ${num(rqBelow())}</span>` : ''}<span>Total Requisition: <b>${num(sum(g, x => x.req))}</b></span>`;
         $('rqTable').innerHTML = g.slice(0, n).map((x, i) => `<div class="group"><div class="gh"><div><small>Marketer</small><b>${esc(x.marketer)}</b></div><div><small>Party</small><b class="code">${esc(x.party)}</b></div><div class="r"><small>Total Requisition</small>${q(x.req, x.req > 0 ? 'p' : 'l')}</div></div>${table('rq' + i, [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Pending Order', 'c', p => q(p.order, 'a')], ['From Stock', 'c', p => q(p.from, 'l')], ['Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], x.rows, '')}</div>`).join('') + (g.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="rqParty">SHOW MORE (${num(g.length - n)} left)</button>` : '') || '<p class="empty">No party has a requisition here.</p>';
       } else $('rqTable').innerHTML = table('requisition', [['SL', 'c', p => p.sl], ['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.stock, 'l')], ['Total Order', 'c', p => q(p.order, 'a')], ['Total Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], rowsOf.requisition().map((p, i) => ({ ...p, sl: i + 1 })), 'No products here.');
+    }
+    if (inv === 'movement') {
+      const m = rowsOf.movement(); $('pmOwn').hidden = $('pmPeriod').value !== 'own'; $('pmBy').disabled = !m.one;
+      $('pmTiles').innerHTML = [['Opening Stock', m.opening], ['Received', m.receive, 'in'], ['Sold', m.sold, 'out'], ['Closing Stock', m.closing, 'now']].map(([t, n, k = '']) => `<div class="tile ${k}"><small>${t}</small><b>${num(n)}</b></div>`).join('');
+      $('pmHead').textContent = `${m.one ? `${m.one.code} - ${m.one.name}` : 'All Products'} | ${m.dates}`;
+      const cols = [['Received', 'c', r => q(r.receive, r.receive ? 'g' : 'l')], ['Sold', 'c', r => q(r.sold, r.sold ? 'a' : 'l')]];
+      $('pmTable').innerHTML = m.one ? table('movement', [[m.monthly ? 'Month' : 'Date', 'l', r => m.monthly ? monthName(r.key) : dmy(r.key), 'nw'], ...cols, ['Stock After', 'c', r => q(r.stock, r.stock > 0 ? 't' : 'p')]], m.one.rows, 'Nothing was received or sold in these dates.')
+        : table('movement', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ...cols, ['Closing Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')], ['Action', 'c', p => btn('VIEW', 'viewProduct', p.id)]], m.list, 'Nothing was received or sold in these dates.');
     }
     if (inv === 'stock') { $('stNote').textContent = $('stFrom').value || $('stTo').value ? 'Deliveries are counted on their delivery date.' : 'Showing all dates.'; $('stTable').innerHTML = table('stock', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening', 'c', p => num(p.opening)], ['Receive', 'c', p => q(p.receive, 'l')], ['Delivery', 'c', p => q(p.delivery, 'a')], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.'); }
   },
@@ -292,7 +319,8 @@ const act = {
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
   clearDl() { $('dlSearch').value = $('dlStatus').value = ''; combos.dParty.set(null); combos.dMarketer.set(null); render(); }, clearRep() { combos.rMarketer.set(null); combos.rParty.set(null); render(); }, clearHis() { combos.hMarketer.set(null); combos.hParty.set(null); render(); },
-  clearFg() { ['fgFrom', 'fgTo', 'fgSearch'].forEach(i => $(i).value = ''); render(); }, clearRq() { ['rqFrom', 'rqTo', 'rqSearch'].forEach(i => $(i).value = ''); $('rqMode').value = rqView === 'party' ? 'only' : 'all'; render(); }, clearSt() { ['stFrom', 'stTo', 'stSearch'].forEach(i => $(i).value = ''); render(); },
+  clearFg() { ['fgFrom', 'fgTo', 'fgSearch'].forEach(i => $(i).value = ''); render(); }, clearRq() { ['rqFrom', 'rqTo', 'rqSearch'].forEach(i => $(i).value = ''); $('rqMode').value = rqView === 'party' ? 'only' : 'all'; render(); }, clearPm() { combos.pmProduct.set(null); $('pmPeriod').value = 'month'; $('pmBy').value = 'day'; $('pmFrom').value = $('pmTo').value = ''; render(); }, viewProduct(id) { combos.pmProduct.set(prItems().find(p => p.id === id)); render(); scrollTo(0, 0); },
+  clearSt() { ['stFrom', 'stTo', 'stSearch'].forEach(i => $(i).value = ''); render(); },
   editOrder(id) {
     const o = order(id);
     dialog('Edit Order', `<div class="info">${esc(o.party)} | ${esc(o.code)} - ${esc(o.name)}<br>Order ${num(o.qty)} | Delivered ${num(o.del)} | Pending ${num(o.pend)}</div><div class="g2">${field('eQty', 'Order Qty', o.qty, numeric)}${field('eDate', 'Order Date', o.date, 'type="date" required')}${field('ePrice', 'Price', o.price, numeric)}${field('eDisc', 'Discount %', o.disc, numeric + ' max="100"')}</div><label>Order Note / Offer<textarea id="eNote" class="in" rows="2" maxlength="2000">${esc(o.note)}</textarea></label>`,
@@ -381,6 +409,11 @@ const reports = {
     if (rqView === 'party') { const g = rowsOf.partyRequisition(); let last; return { n: g.length, title: 'PARTY WISE REQUISITION', file: 'Party_Wise_Requisition', info, parts: [{ cols: [C('Code', 14, 'c'), C('Product Name', 44), C('Pending Order', 15, 'c'), C('From Stock', 14, 'c'), C('Requisition', 15, 'c')], sections: g.map(x => { const bars = [`PARTY: ${x.party} | Requisition: ${num(x.req)}`]; if (x.marketer !== last) bars.unshift('MARKETER: ' + (last = x.marketer)); return { bars, rows: x.rows.map(p => [p.code, p.name, p.order, p.from, p.req]), total: ['', 'Subtotal', x.order, x.from, x.req] }; }), grand: `GRAND TOTAL | Parties: ${num(g.length)} | Requisition: ${num(sum(g, x => x.req))}${rqBelow() ? ` | Stock below zero (no party): ${num(rqBelow())}` : ''}` }] }; }
     const r = rowsOf.requisition(); return { n: r.length, title: 'PRODUCT WISE REQUISITION', file: 'Product_Wise_Requisition', info, parts: [{ cols: [C('SL', 7, 'c'), C('Code', 14, 'c'), C('Product Name', 42), C('Current Stock', 15, 'c'), C('Total Order', 14, 'c'), C('Total Requisition', 17, 'c')], sections: [{ rows: r.map((p, i) => [i + 1, p.code, p.name, p.stock, p.order, p.req]) }] }] };
   },
+  movement() {
+    const m = rowsOf.movement(), bars = [`Opening Stock: ${num(m.opening)} | Received: ${num(m.receive)} | Sold: ${num(m.sold)} | Closing Stock: ${num(m.closing)}`], info = `${m.dates} | ${m.one ? `Product: ${m.one.code} - ${m.one.name} | ${m.monthly ? 'Monthly' : 'Daily'}` : 'All products'}`;
+    if (m.one) return { n: m.one.rows.length, title: 'PRODUCT REPORT', file: 'Product_Report_' + m.one.code.replace(/[^\w-]+/g, '_'), info, parts: [{ cols: [C(m.monthly ? 'Month' : 'Date', 24, 'c'), C('Received', 18, 'c'), C('Sold', 18, 'c'), C('Stock After', 20, 'c')], sections: [{ bars, rows: m.one.rows.map(r => [m.monthly ? monthName(r.key) : dmy(r.key), r.receive, r.sold, r.stock]), total: ['TOTAL', m.receive, m.sold, m.closing] }] }] };
+    return { n: m.list.length, title: 'PRODUCT REPORT', file: 'Product_Report', info, parts: [{ cols: [C('Code', 14, 'c'), C('Product Name', 44), C('Received', 14, 'c'), C('Sold', 14, 'c'), C('Closing Stock', 16, 'c')], sections: [{ bars, rows: m.list.map(p => [p.code, p.name, p.receive, p.sold, p.closing]), total: ['', 'TOTAL', sum(m.list, p => p.receive), sum(m.list, p => p.sold), ''] }] }] };
+  },
   stock() { const r = rowsOf.stock(), a = $('stFrom').value, b = $('stTo').value; return { n: r.length, title: 'STOCK REPORT', file: 'Stock_Report', info: `${a || b ? `From ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : 'All dates'} | Total Products: ${r.length}`, parts: [{ cols: [C('CODE', 14, 'c'), C('PRODUCT NAME', 42), C('OPENING', 13, 'c'), C('RECEIVE', 13, 'c'), C('DELIVERY', 13, 'c'), C('CURRENT STOCK', 17, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening, p.receive, p.delivery, p.closing]) }] }] }; },
   template() { const r = view().products; return { n: r.length, plain: true, title: 'OPENING', file: 'Opening_Template', parts: [{ cols: [C('PRODUCT CODE', 18), C('PRODUCT NAME', 42), C('OPENING QTY', 16, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening]) }] }] }; },
   master() { const v = view(); return { n: v.marketers.length + v.products.length, title: 'MASTER DATA', file: 'Master', info: stamp(), parts: [{ name: 'Marketers', cols: [C('Marketer', 40)], sections: [{ rows: v.marketers.map(m => [m.name]) }] }, { name: 'Parties', cols: [C('Party', 40), C('Marketer', 30)], sections: [{ rows: v.parties.map(p => [p.name, p.marketer]) }] }, { name: 'Products', cols: [C('Code', 14), C('Name', 42), C('Price', 14, 'r')], sections: [{ rows: v.products.map(p => [p.code, p.name, p.price]) }] }] }; }
@@ -447,6 +480,8 @@ $('autoDl').addEventListener('change', e => keep.set('apex_auto_download', e.tar
 /* dates that still hold yesterday move to the new day when the app is left open overnight */
 let day = today(); const DAILY = ['orderDate', 'dDate', 'fgDate', 'stFrom', 'stTo'];
 DAILY.forEach(i => $(i).value = day);
+/* CHOOSE DATES starts from the dates that were on the screen */
+let shown = period(); $('pmPeriod').addEventListener('focus', () => { if ($('pmPeriod').value !== 'own') shown = period(); }); $('pmPeriod').addEventListener('change', () => { if ($('pmPeriod').value === 'own') { if (!$('pmFrom').value && !$('pmTo').value) [$('pmFrom').value, $('pmTo').value] = shown; } else shown = period(); });
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; } if (!user) return;
@@ -486,6 +521,6 @@ async function enter(u) {
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe();
   } catch (e) { user = null; $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
-function leave() { closeMenu(); user = null; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); ['oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'mkList', 'paList', 'prList', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
+function leave() { closeMenu(); user = null; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); ['oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'mkList', 'paList', 'prList', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
 sb.auth.onAuthStateChange((_, s) => setTimeout(() => s?.user ? enter(s.user) : leave(), 0));
 }
