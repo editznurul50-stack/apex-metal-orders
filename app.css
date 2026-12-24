@@ -74,3 +74,4 @@ html{overflow-y:scroll;scroll-padding-top:calc(var(--head,0px) + 10px)}
 @media(max-width:600px){.freeze{margin:-8px -8px 0;padding:8px 8px 0}.top{padding:10px 12px;gap:8px;border-radius:14px}.top .brand p,.top .pill{display:none}.top .logo{width:32px;height:32px;font-size:17px;border-radius:9px}.top .btn{min-height:40px;padding:0 14px;font-size:12px}.freeze .tabs{padding:8px 3px 6px}}
 .freeze .tabs.sub{padding-top:0}
 @media(max-height:500px){.freeze{position:static}html{scroll-padding-top:0}}
+@media(max-width:600px){#rqTable .group th,#rqTable .group td{padding:9px 6px;font-size:12.5px;white-space:normal}}

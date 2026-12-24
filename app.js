@@ -30,7 +30,7 @@ function why(e) {
 /* ---------- data ---------- */
 const sb = supabase.createClient(APEX.url, APEX.key), TABLES = ['marketers', 'parties', 'products', 'orders', 'deliveries', 'receives'];
 const DB = Object.fromEntries(TABLES.map(t => [t, new Map()]));
-let V = null, tab = 'order', inv = 'opening', repView = 'grouped', user = null, backups = [], limits = {};
+let V = null, tab = 'order', inv = 'opening', repView = 'grouped', rqView = 'product', user = null, backups = [], limits = {};
 const run = async q => { const { data, error } = await q; if (error) throw error; return data; };
 async function pages(t) {
   const out = [];
@@ -112,6 +112,9 @@ function table(key, cols, rows, empty) {
 
 /* ---------- filters: the same rows feed the screen, Excel and PDF ---------- */
 const pick = (m, p) => o => (!combos[m].get() || o.marketer_id === combos[m].get().id) && (!combos[p].get() || o.party_id === combos[p].get().id);
+const rqModes = { product: 'all', party: 'only' }, rqOrders = () => { const a = $('rqFrom').value, b = $('rqTo').value; return view().orders.filter(o => o.pend > 0 && (!a || o.date >= a) && (!b || o.date <= b)); };
+/* stock below zero belongs to no party (only a restored old backup can hold it), so it is shown on its own */
+const rqBelow = () => $('rqSearch').value.trim() ? 0 : sum(view().products, p => Math.max(0, -p.stock));
 const rowsOf = {
   orders() {
     const mode = $('oeDate').value, one = { selected: $('orderDate').value, today: today(), yesterday: yesterday() }[mode], a = one ?? (mode === 'range' ? $('oeFrom').value : ''), b = one ?? (mode === 'range' ? $('oeTo').value : ''), mk = $('oeMarketer').value, s = $('oeSearch').value;
@@ -123,8 +126,18 @@ const rowsOf = {
   history: () => view().orders.filter(pick('hMarketer', 'hParty')).sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i),
   receive() { const a = $('fgFrom').value, b = $('fgTo').value; return [...DB.receives.values()].map(r => ({ ...r, qty: +r.qty, code: DB.products.get(r.product_id)?.code || '?', name: DB.products.get(r.product_id)?.name || '?' })).filter(r => (!a || r.receive_date >= a) && (!b || r.receive_date <= b) && has($('fgSearch').value, r.code, r.name, r.voucher_no)); },
   requisition() {
-    const a = $('rqFrom').value, b = $('rqTo').value, ord = new Map(); view().orders.forEach(o => { if (o.pend > 0 && (!a || o.date >= a) && (!b || o.date <= b)) ord.set(o.product_id, r3((ord.get(o.product_id) || 0) + o.pend)); });
+    const ord = new Map(); rqOrders().forEach(o => ord.set(o.product_id, r3((ord.get(o.product_id) || 0) + o.pend)));
     return view().products.filter(p => has($('rqSearch').value, p.code, p.name)).map(p => { const t = ord.get(p.id) || 0; return { ...p, order: t, req: r3(Math.max(0, t - p.stock)) }; }).filter(p => $('rqMode').value === 'all' || p.req > 0);
+  },
+  /* the same shortage, party by party: the stock goes to the oldest pending order first, so both views add up to the same number */
+  partyRequisition() {
+    const left = new Map(), g = new Map(), s = $('rqSearch').value, all = $('rqMode').value === 'all';
+    rqOrders().sort((x, y) => x.date.localeCompare(y.date) || x.i - y.i).forEach(o => {
+      const have = left.get(o.product_id) ?? (view().prods.get(o.product_id)?.stock || 0), from = Math.max(0, Math.min(o.pend, have)); left.set(o.product_id, r3(have - from));
+      const p = g.get(o.party_id) || g.set(o.party_id, { marketer: o.marketer, party: o.party, items: new Map() }).get(o.party_id), x = p.items.get(o.product_id) || p.items.set(o.product_id, { code: o.code, name: o.name, order: 0, from: 0, req: 0 }).get(o.product_id);
+      x.order = r3(x.order + o.pend); x.from = r3(x.from + from); x.req = r3(x.order - x.from);
+    });
+    return [...g.values()].map(p => { const rows = [...p.items.values()].filter(x => (all || x.req > 0) && has(s, p.party, p.marketer, x.code, x.name)).sort((x, y) => byCode(x.code, y.code)); return { ...p, rows, order: sum(rows, x => x.order), from: sum(rows, x => x.from), req: sum(rows, x => x.req) }; }).filter(p => p.rows.length).sort((x, y) => natural(x.marketer, y.marketer) || natural(x.party, y.party));
   },
   stock() {
     const a = $('stFrom').value, b = $('stTo').value || '9999', inn = (d, from, to) => d >= from && d <= to;
@@ -176,7 +189,15 @@ const draw = {
       const r = rowsOf.receive(), g = vouchers(r), n = limits.receive || 40; $('fgCount').textContent = `${num(r.length)} Items, ${num(sum(r, x => x.qty))} Pcs`;
       $('fgList').innerHTML = g.slice(0, n).map((v, i) => `<div class="group voucher"><div class="gh"><b>${dmy(v.date)} | Voucher: ${esc(v.no)}</b><span class="q l">${v.rows.length} Items - ${num(sum(v.rows, x => x.qty))} Pcs</span></div>${table('v' + i, [['Code', 'l', code], ['Product', 'l', x => esc(x.name)], ['Qty', 'c', x => `<b>${num(x.qty)}</b>`], ['Action', 'c', x => `<div class="row">${btn('EDIT', 'editReceive', x.id)}${btn('X', 'delReceive', x.id, 'red')}</div>`]], v.rows, '')}</div>`).join('') + (g.length > n ? '<button type="button" class="btn sm more" data-act="more" data-id="receive">SHOW MORE</button>' : '') || '<p class="empty">No finish goods here.</p>';
     }
-    if (inv === 'requisition') $('rqTable').innerHTML = table('requisition', [['SL', 'c', p => p.sl], ['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.stock, 'l')], ['Total Order', 'c', p => q(p.order, 'a')], ['Total Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], rowsOf.requisition().map((p, i) => ({ ...p, sl: i + 1 })), 'No products here.');
+    if (inv === 'requisition') {
+      const party = rqView === 'party'; $$('[data-rq]').forEach(b => b.setAttribute('aria-current', b.dataset.rq === rqView)); $('rqTotal').hidden = !party; $('rqTitle').textContent = party ? 'Party Wise Requisition' : 'Product Wise Requisition';
+      $('rqSearch').placeholder = party ? 'Search Party / Marketer / Code / Name' : 'Search Code / Name';
+      $('rqNote').textContent = (party ? 'What each party is short of. The current stock is given to the oldest pending order first, and the rest is requisition.' : 'Requisition is the pending order quantity minus the current stock.') + ' Leave the dates empty to count every pending order.';
+      if (party) {
+        const g = rowsOf.partyRequisition(), n = limits.rqParty || 40; $('rqTotal').innerHTML = `<span>Total Parties: ${num(g.length)}</span>${rqBelow() ? `<span>Stock below zero (no party): ${num(rqBelow())}</span>` : ''}<span>Total Requisition: <b>${num(sum(g, x => x.req))}</b></span>`;
+        $('rqTable').innerHTML = g.slice(0, n).map((x, i) => `<div class="group"><div class="gh"><div><small>Marketer</small><b>${esc(x.marketer)}</b></div><div><small>Party</small><b class="code">${esc(x.party)}</b></div><div class="r"><small>Total Requisition</small>${q(x.req, x.req > 0 ? 'p' : 'l')}</div></div>${table('rq' + i, [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Pending Order', 'c', p => q(p.order, 'a')], ['From Stock', 'c', p => q(p.from, 'l')], ['Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], x.rows, '')}</div>`).join('') + (g.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="rqParty">SHOW MORE (${num(g.length - n)} left)</button>` : '') || '<p class="empty">No party has a requisition here.</p>';
+      } else $('rqTable').innerHTML = table('requisition', [['SL', 'c', p => p.sl], ['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.stock, 'l')], ['Total Order', 'c', p => q(p.order, 'a')], ['Total Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], rowsOf.requisition().map((p, i) => ({ ...p, sl: i + 1 })), 'No products here.');
+    }
     if (inv === 'stock') { $('stNote').textContent = $('stFrom').value || $('stTo').value ? 'Deliveries are counted on their delivery date.' : 'Showing all dates.'; $('stTable').innerHTML = table('stock', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening', 'c', p => num(p.opening)], ['Receive', 'c', p => q(p.receive, 'l')], ['Delivery', 'c', p => q(p.delivery, 'a')], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.'); }
   },
   master() {
@@ -202,7 +223,7 @@ const draw = {
 function render() {
   if (!user) return;
   $$('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab)); $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + tab);
-  $('subtabs').hidden = tab !== 'inventory'; $('reptabs').hidden = tab !== 'report';
+  $('subtabs').hidden = tab !== 'inventory'; $('rqtabs').hidden = tab !== 'inventory' || inv !== 'requisition'; $('reptabs').hidden = tab !== 'report';
   $('loadStatus').textContent = `${num(DB.products.size)} Products, ${num(DB.parties.size)} Parties, ${num(DB.orders.size)} Orders`;
   draw[tab]();
 }
@@ -267,11 +288,11 @@ const order = id => view().orders.find(o => o.id === id);
 
 const act = {
   update: () => location.reload(), close: shut, today() { $('orderDate').value = today(); render(); }, yesterday() { $('orderDate').value = yesterday(); render(); },
-  more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'receive' ? 40 : 200)) * 3; render(); },
+  more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'receive' || k === 'rqParty' ? 40 : 200)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
   clearDl() { $('dlSearch').value = $('dlStatus').value = ''; combos.dParty.set(null); combos.dMarketer.set(null); render(); }, clearRep() { combos.rMarketer.set(null); combos.rParty.set(null); render(); }, clearHis() { combos.hMarketer.set(null); combos.hParty.set(null); render(); },
-  clearFg() { ['fgFrom', 'fgTo', 'fgSearch'].forEach(i => $(i).value = ''); render(); }, clearRq() { ['rqFrom', 'rqTo', 'rqSearch'].forEach(i => $(i).value = ''); $('rqMode').value = 'all'; render(); }, clearSt() { ['stFrom', 'stTo', 'stSearch'].forEach(i => $(i).value = ''); render(); },
+  clearFg() { ['fgFrom', 'fgTo', 'fgSearch'].forEach(i => $(i).value = ''); render(); }, clearRq() { ['rqFrom', 'rqTo', 'rqSearch'].forEach(i => $(i).value = ''); $('rqMode').value = rqView === 'party' ? 'only' : 'all'; render(); }, clearSt() { ['stFrom', 'stTo', 'stSearch'].forEach(i => $(i).value = ''); render(); },
   editOrder(id) {
     const o = order(id);
     dialog('Edit Order', `<div class="info">${esc(o.party)} | ${esc(o.code)} - ${esc(o.name)}<br>Order ${num(o.qty)} | Delivered ${num(o.del)} | Pending ${num(o.pend)}</div><div class="g2">${field('eQty', 'Order Qty', o.qty, numeric)}${field('eDate', 'Order Date', o.date, 'type="date" required')}${field('ePrice', 'Price', o.price, numeric)}${field('eDisc', 'Discount %', o.disc, numeric + ' max="100"')}</div><label>Order Note / Offer<textarea id="eNote" class="in" rows="2" maxlength="2000">${esc(o.note)}</textarea></label>`,
@@ -355,7 +376,11 @@ const reports = {
   },
   history() { const r = rowsOf.history(); return { n: r.length, title: 'ORDER HISTORY', file: 'History', landscape: true, info: `${stamp()} | ${who('hMarketer', 'hParty')}`, parts: [{ cols: [C('Date', 13, 'c'), C('Marketer Name', 20), C('Party Name', 26), C('Product Code', 13, 'c'), C('Product Name', 30), C('Order Quantity', 12, 'c'), C('Delivery Quantity', 12, 'c'), C('Pending Quantity', 12, 'c'), C('Status', 15, 'c')], sections: [{ rows: r.map(o => [dmy(o.date), o.marketer, o.party, o.code, o.name, o.qty, o.del, o.pend, o.pend > 0 ? 'PENDING' : 'COMPLETED']), total: ['', '', '', '', 'TOTAL', sum(r, o => o.qty), sum(r, o => o.del), sum(r, o => o.pend), ''] }] }] }; },
   receive() { const r = rowsOf.receive(); return { n: r.length, title: 'FINISH GOODS LIST', file: 'Finish_Goods_List', info: stamp(), parts: [{ cols: [C('CODE', 16, 'c'), C('PRODUCT', 50), C('QUANTITY', 16, 'c')], sections: vouchers(r).map(v => ({ bars: [`Date: ${dmy(v.date)} | Voucher No: ${v.no} | Items: ${v.rows.length} | Total Qty: ${num(sum(v.rows, x => x.qty))}`], rows: v.rows.map(x => [x.code, x.name, x.qty]) })), grand: `TOTAL QTY: ${num(sum(r, x => x.qty))}` }] }; },
-  requisition() { const r = rowsOf.requisition(); return { n: r.length, title: 'PRODUCT REQUISITION', file: 'Requisition', info: `${stamp()} | ${$('rqMode').value === 'all' ? 'All products' : 'Requisition only'}`, parts: [{ cols: [C('SL', 7, 'c'), C('Code', 14, 'c'), C('Product Name', 42), C('Current Stock', 15, 'c'), C('Total Order', 14, 'c'), C('Total Requisition', 17, 'c')], sections: [{ rows: r.map((p, i) => [i + 1, p.code, p.name, p.stock, p.order, p.req]) }] }] }; },
+  requisition() {
+    const a = $('rqFrom').value, b = $('rqTo').value, info = `${stamp()} | ${$('rqMode').value === 'all' ? 'All products' : 'Requisition only'}${a || b ? ` | Orders from ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : ''}`;
+    if (rqView === 'party') { const g = rowsOf.partyRequisition(); let last; return { n: g.length, title: 'PARTY WISE REQUISITION', file: 'Party_Wise_Requisition', info, parts: [{ cols: [C('Code', 14, 'c'), C('Product Name', 44), C('Pending Order', 15, 'c'), C('From Stock', 14, 'c'), C('Requisition', 15, 'c')], sections: g.map(x => { const bars = [`PARTY: ${x.party} | Requisition: ${num(x.req)}`]; if (x.marketer !== last) bars.unshift('MARKETER: ' + (last = x.marketer)); return { bars, rows: x.rows.map(p => [p.code, p.name, p.order, p.from, p.req]), total: ['', 'Subtotal', x.order, x.from, x.req] }; }), grand: `GRAND TOTAL | Parties: ${num(g.length)} | Requisition: ${num(sum(g, x => x.req))}${rqBelow() ? ` | Stock below zero (no party): ${num(rqBelow())}` : ''}` }] }; }
+    const r = rowsOf.requisition(); return { n: r.length, title: 'PRODUCT WISE REQUISITION', file: 'Product_Wise_Requisition', info, parts: [{ cols: [C('SL', 7, 'c'), C('Code', 14, 'c'), C('Product Name', 42), C('Current Stock', 15, 'c'), C('Total Order', 14, 'c'), C('Total Requisition', 17, 'c')], sections: [{ rows: r.map((p, i) => [i + 1, p.code, p.name, p.stock, p.order, p.req]) }] }] };
+  },
   stock() { const r = rowsOf.stock(), a = $('stFrom').value, b = $('stTo').value; return { n: r.length, title: 'STOCK REPORT', file: 'Stock_Report', info: `${a || b ? `From ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : 'All dates'} | Total Products: ${r.length}`, parts: [{ cols: [C('CODE', 14, 'c'), C('PRODUCT NAME', 42), C('OPENING', 13, 'c'), C('RECEIVE', 13, 'c'), C('DELIVERY', 13, 'c'), C('CURRENT STOCK', 17, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening, p.receive, p.delivery, p.closing]) }] }] }; },
   template() { const r = view().products; return { n: r.length, plain: true, title: 'OPENING', file: 'Opening_Template', parts: [{ cols: [C('PRODUCT CODE', 18), C('PRODUCT NAME', 42), C('OPENING QTY', 16, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening]) }] }] }; },
   master() { const v = view(); return { n: v.marketers.length + v.products.length, title: 'MASTER DATA', file: 'Master', info: stamp(), parts: [{ name: 'Marketers', cols: [C('Marketer', 40)], sections: [{ rows: v.marketers.map(m => [m.name]) }] }, { name: 'Parties', cols: [C('Party', 40), C('Marketer', 30)], sections: [{ rows: v.parties.map(p => [p.name, p.marketer]) }] }, { name: 'Products', cols: [C('Code', 14), C('Name', 42), C('Price', 14, 'r')], sections: [{ rows: v.products.map(p => [p.code, p.name, p.price]) }] }] }; }
@@ -368,7 +393,7 @@ async function output(kind, name, b) {
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.tab) { tab = d.tab; render(); scrollTo(0, 0); } else if (d.inv) { inv = d.inv; render(); scrollTo(0, 0); } else if (d.rv) { repView = d.rv; render(); scrollTo(0, 0); } else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
+  if (d.tab) { tab = d.tab; render(); scrollTo(0, 0); } else if (d.inv) { inv = d.inv; render(); scrollTo(0, 0); } else if (d.rq) { rqModes[rqView] = $('rqMode').value; rqView = d.rq; $('rqMode').value = rqModes[rqView]; render(); scrollTo(0, 0); } else if (d.rv) { repView = d.rv; render(); scrollTo(0, 0); } else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
 });
 /* after a save in Master Data its three lists go back to how they were: search boxes empty, full list, from the top */
 function home() {
