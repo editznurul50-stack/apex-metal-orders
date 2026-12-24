@@ -19,7 +19,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.white{background:#fff;color:var(--teal)}.top .btn.white{border-color:#fff}.btn.dark{background:var(--slate);border-color:var(--slate)}.btn.glass{background:#ffffff26}
 .btn.red{background:#fff;border-color:#e3a5a5;color:var(--red)}.btn.danger{background:var(--red);border-color:var(--red)}
 .btn.xl{background:#fff;border-color:#107c41;color:#107c41}.btn.pdf{background:#fff;border-color:#c62828;color:#c62828}
-.btn.xl::before,.btn.pdf::before{content:"X";display:inline-grid;place-items:center;width:20px;height:20px;border-radius:4px;background:#107c41;color:#fff;font-size:12px;font-weight:800;margin-right:8px}.btn.pdf::before{content:"P";background:#c62828}
+.btn.xl,.btn.pdf{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 18px 0 14px}.btn.xl::before,.btn.pdf::before{content:"";flex:none;width:24px;height:24px;background:url(vendor/excel.svg) center/contain no-repeat}.btn.pdf::before{background-image:url(vendor/pdf.svg)}
 .btn.seg{flex:1 1 220px;border-radius:12px;background:#fff;color:#0f766e;border-color:var(--edge)}.btn.seg[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
 .linkbtn{border:0;background:none;color:#0f766e;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px;padding:0}
 :focus-visible{outline:3px solid #14b8a6;outline-offset:2px}
