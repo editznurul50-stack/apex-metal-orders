@@ -14,12 +14,14 @@ window.Master = (() => {
     address: ['party address', 'address', 'customer address', 'dealer address', 'client address'],
     discount: ['discount', 'party discount', 'disc', 'discount percent', 'discount pct', 'discount rate']
   };
+  /* only this system's reports have these */
+  const REPORT = ['order date', 'order qty', 'del qty', 'pend qty', 'pending', 'delivered', 'last delivery', 'pending value', 'total value', 'pending order', 'from stock', 'requisition', 'total requisition', 'closing stock', 'stock after'];
   const heading = v => key(v).replace(/[^a-z0-9]+/g, ' ').replace(/ (tk|bdt|taka)$/, '').trim();
   function columns(row) {
     const h = row.map(heading), at = k => { for (const n of HEADS[k]) { const i = h.indexOf(n); if (i >= 0) return i; } return -1; };
     const c = { code: at('code'), product: at('product'), price: at('price'), party: at('party'), marketer: at('marketer'), designation: at('designation'), area: at('area'), address: at('address'), discount: at('discount') };
     if (c.party < 0 && c.marketer >= 0 && c.code < 0) c.party = h.indexOf('name');
-    if (c.code >= 0 && (c.party >= 0 || c.marketer >= 0)) return { kind: 'report' };
+    if ((c.code >= 0 && (c.party >= 0 || c.marketer >= 0)) || h.some(x => REPORT.includes(x))) return { kind: 'report' };
     if (c.code >= 0 && c.product >= 0) return { kind: 'products', c };
     if (c.party >= 0 && c.marketer >= 0) return { kind: 'parties', c };
     if (c.marketer >= 0) return { kind: 'marketers', c };
