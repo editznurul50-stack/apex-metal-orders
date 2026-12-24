@@ -131,3 +131,17 @@ dialog.side::backdrop{background:#02201f66}
 /* details of marketers and parties */
 .none{color:#9db3b1}.under{display:none}.discnote{margin-top:5px;text-align:right;font-size:12.5px;font-weight:600;color:var(--teal)}.discnote.changed{color:var(--amber)}.discnote:empty{display:none}
 @media(max-width:600px){.under{display:block;margin-top:2px;font-size:12.5px;line-height:1.4;font-weight:500;color:var(--mute)}#maTable:is([data-kind=parties],[data-kind=marketers]) :is(th,td):is(:nth-child(2),:nth-child(3)){display:none}}
+/* the window of one order */
+.toast:popover-open{inset:auto auto 22px 50%;margin:0;border:0}
+dialog.win{width:min(1120px,calc(100vw - 24px));animation:drop .16s ease-out}.win .head{flex-wrap:nowrap}.win h2{font-size:19px;overflow-wrap:anywhere}
+.wininfo{display:flex;flex-wrap:wrap;gap:10px 34px;align-items:center;background:var(--tint);border:1.5px solid var(--line);border-radius:12px;padding:11px 16px;margin:16px 0 12px}.wininfo small{display:block;font-size:12.5px;color:var(--mute)}
+.win .scroll{max-height:max(200px,calc(90vh - 270px))}.win .total{justify-content:flex-start}.win .total span:nth-child(4){margin-left:auto}
+@media(prefers-reduced-motion:reduce){dialog.win{animation:none}}
+@media(max-width:600px){dialog.win{padding:16px}.wininfo{gap:8px 22px;padding:10px 12px}
+:is(#oeTable,#dlTable,#winTable) :is(th,td){padding:9px 7px;font-size:13px}:is(#oeTable,#dlTable,#winTable) .btn{padding:0 11px}:is(#oeTable,#dlTable,#winTable) .q{padding:3px 9px;font-size:13px}
+#oeTable :is(th,td):is(:nth-child(1),:nth-child(3),:nth-child(4)),#dlTable :is(th,td):is(:nth-child(1),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(8),:nth-child(9)){display:none}
+#winTable :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(6),:nth-child(7)),#winTable[data-kind=order] :is(th,td):is(:nth-child(8),:nth-child(9)){display:none}.win .total span:nth-child(4){margin-left:0}}
+.lines span{display:block}
+/* on a laptop the marketer of a delivery stands under the party and the last delivery date is in the window, so names have room */
+@media(min-width:601px) and (max-width:1560px){#dlTable .lines{display:block;margin-top:2px;font-size:13px;color:var(--mute)}#dlTable .lines span:not(:nth-child(2)),#dlTable :is(th,td):is(:nth-child(3),:nth-child(8)){display:none}#dlTable :is(th,td){padding-left:9px;padding-right:9px}}
+@media(max-width:600px){#winTable :is(th,td){padding:8px 5px}#winTable td .row{gap:4px}#winTable .btn{padding:0 10px}}
