@@ -362,6 +362,7 @@ const act = {
     if (t === 'parties') { combo('eM', { items: mkItems, pick: () => $('eN').focus() }); combos.eM.set(m || (r && mkItems().find(x => x.id === r.marketer_id)) || null); }
     $(t === 'products' ? 'eC' : t === 'parties' && !r && !m ? 'eM' : 'eN').focus();
   },
+  async template() { const b = $('maTemplate'); b.disabled = true; try { await Master.template(mas); toast(`${masters[mas].many} template downloaded. Fill it and press IMPORT EXCEL.`); } catch (e) { toast(why(e), true); } finally { b.disabled = false; } },
   delMaster(k) {
     const [t, id] = k.split(':'), r = DB[t].get(id), used = { marketers: () => view().parties.some(p => p.marketer_id === id) && 'This marketer has parties. Move or delete them first.', parties: () => view().orders.some(o => o.party_id === id) && 'This party has orders, so it cannot be deleted.', products: () => (view().orders.some(o => o.product_id === id) || view().prods.get(id).recv.length) && 'This product has orders or finish goods, so it cannot be deleted.' }[t]();
     if (used) return dialog('Cannot delete', `<p class="muted">${used}</p>`);
@@ -393,16 +394,33 @@ onFiles('fileOpening', async ([f]) => {
   const by = new Map(view().products.map(p => [p.code, p.id])), set = {}, miss = []; rows.forEach(r => by.has(r.code) ? set[by.get(r.code)] = r.qty : miss.push(r.code)); const n = Object.keys(set).length; if (!n) throw new Error('No product code in this file matches Master Data.');
   sure('Import opening stock?', `The opening stock of ${num(n)} products will change. Other products stay the same.${miss.length ? ` ${num(miss.length)} codes are not in Master Data and will be skipped: ${esc(miss.slice(0, 8).join(', '))}${miss.length > 8 ? '...' : ''}` : ''}`, 'IMPORT', async () => { put('products', await run(sb.rpc('apex_set_openings', { p: set }))); return 'Opening stock imported'; });
 });
+/* the file is checked first and the changes are shown; nothing is saved until IMPORT is pressed */
 onFiles('fileMaster', async ([f]) => {
-  const { str, numb } = OldApp, s = await OldApp.sheets(f), pr = new Map(), pa = new Map(), mk = new Set();
-  (s[0] || []).forEach(r => { const c = str(r[0]); if (c && str(r[1]) && str(r[2]) !== '' && Number.isFinite(+String(r[2]).replace(/,/g, ''))) pr.set(c, { code: c, name: str(r[1]), price: Math.max(0, numb(r[2])) }); });
-  (s[1] || []).slice(1).forEach(r => { const m = str(r[0]), p = str(r[1]); if (m && p) { mk.add(m); pa.set(m + '|' + p, [m, p]); } });
-  if (!pr.size && !pa.size) throw new Error('No products or parties were found. Sheet 1 needs Code, Name, Price. Sheet 2 needs Marketer, Party.');
-  sure('Import master data?', `${num(pr.size)} products and ${num(pa.size)} parties were found. New ones are added, and products with the same code get the new name and price. Nothing is deleted.`, 'IMPORT', async () => {
-    const up = async (t, rows, key) => { for (let i = 0; i < rows.length; i += 500) await run(sb.from('apex_' + t).upsert(rows.slice(i, i + 500), { onConflict: key })); };
-    await up('products', [...pr.values()], 'code'); await up('marketers', [...mk].map(name => ({ name })), 'name'); await loadAll(); const ids = new Map([...DB.marketers.values()].map(m => [m.name, m.id]));
-    await up('parties', [...pa.values()].map(([m, name]) => ({ marketer_id: ids.get(m), name })), 'marketer_id,name'); await loadAll(); return 'Master data imported';
-  });
+  toast('Reading the file...'); const { got, report } = Master.read(await OldApp.sheets(f)); $('toast').hidden = true;
+  const kinds = Object.keys(masters).filter(k => got[k]), stop = text => dialog('This file cannot be imported', `<p class="muted">${text}</p>`), help = `Press TEMPLATE to get an empty ${masters[mas].many} file, paste your data into it, and import that file.`;
+  if (!kinds.length) return stop(report ? `This looks like a report, not a list. ${help}` : `The headings in this file are not known. ${help}`);
+  if (kinds.every(k => !got[k].rows.length && !got[k].skip.length)) return stop('The headings are right, but there is no data under them.');
+  const { lists, marketers } = Master.plan({ marketers: [...DB.marketers.values()], parties: [...DB.parties.values()], products: [...DB.products.values()] }, got);
+  const some = (title, a, n, f) => a.length ? `<h4>${title}</h4><ul>${a.slice(0, n).map(x => `<li>${f(x)}</li>`).join('')}${a.length > n ? `<li>and ${num(a.length - n)} more</li>` : ''}</ul>` : '', arrow = (a, b) => `${esc(a)} <b>&rarr; ${esc(b)}</b>`;
+  const block = k => {
+    const l = lists[k], add = { products: x => `<b>${esc(x.code)}</b> - ${esc(x.name)}, price ${num(x.price)}`, parties: x => `<b>${esc(x.name)}</b>, ${esc(x.marketer)}`, marketers: x => `<b>${esc(x.name)}</b>` }[k];
+    return `<h3>${masters[k].many}</h3><div class="tiles">${[['New', l.add.length, 'in'], ...(k === 'products' ? [['Changed', l.change.length, 'out']] : []), ['No change', l.same, ''], ['Left out', l.skip.length, 'bad']].map(([t, n, c]) => `<div class="tile ${n ? c : ''}"><small>${t}</small><b>${num(n)}</b></div>`).join('')}</div>`
+      + l.notes.map(n => `<p class="muted">${esc(n)}</p>`).join('') + some('New', l.add, 5, add) + some('New marketers, added with their parties', l.marketers || [], 8, x => `<b>${esc(x)}</b>`)
+      + some('Changed', l.change, 8, x => `<b>${esc(x.code)}</b> - ${[x.name !== x.was.name && `name ${arrow(x.was.name, x.name)}`, x.price !== x.was.price && `price ${arrow(num(x.was.price), num(x.price))}`].filter(Boolean).join(', ')}`)
+      + some('Left out of the import', l.skip.sort((a, b) => a.row - b.row), 8, x => `Row ${num(x.row)}: ${esc(x.why)}`);
+  };
+  const rows = [...(lists.products?.add || []), ...(lists.products?.change || [])].map(({ code, name, price }) => ({ code, name, price })), parties = lists.parties?.add || [], total = rows.length + marketers.length + parties.length;
+  const body = (got.loose ? '<p class="muted">This file has no headings, so its columns were read as Code, Name, Price. Check the lines below.</p>' : '') + kinds.map(block).join('') + `<p class="info">${total ? 'Nothing is deleted. A backup is saved before the import.' : 'There is nothing to import. Everything that can be used is already in the system.'}</p>`;
+  dialog('Check before import', `<div class="review">${body}</div>`, total ? { ok: 'IMPORT', save: async () => {
+    await run(sb.rpc('apex_backup_now'));
+    const up = async (t, a, key) => { for (let i = 0; i < a.length; i += 500) await run(sb.from('apex_' + t).upsert(a.slice(i, i + 500), { onConflict: key })); };
+    try {
+      await up('products', rows, 'code'); await up('marketers', marketers.map(name => ({ name })), 'name');
+      if (parties.length) { await loadAll(); const ids = new Map([...DB.marketers.values()].map(m => [m.name, m.id])); await up('parties', parties.map(p => ({ marketer_id: ids.get(p.marketer), name: p.name })), 'marketer_id,name'); }
+    } finally { await loadAll(); }
+    if (!got[mas]) mas = kinds[0]; const changes = lists.products?.change.length || 0;
+    return `Import finished: ${num(total - changes)} added${changes ? `, ${num(changes)} changed` : ''}`;
+  } } : {});
 });
 
 /* ---------- Excel and PDF ---------- */

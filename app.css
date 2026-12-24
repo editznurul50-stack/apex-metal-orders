@@ -123,3 +123,8 @@ dialog.side::backdrop{background:#02201f66}
 @media(max-width:600px){dialog.side{border-radius:0}#maTable td .row{gap:5px}#maTable th,#maTable td{padding:9px 8px;font-size:13.5px}#maTable .btn{padding:0 10px}}
 @media(prefers-reduced-motion:reduce){dialog.side,.menu{animation:none}}
 #maTable th:last-child{width:190px}@media(max-width:600px){#maTable th:last-child{width:auto}}
+/* the check before an import */
+.review h3{margin-top:18px;font-size:15px;color:var(--deep)}.review h4{margin-top:14px;font-size:13px;color:var(--mute)}.review ul{margin:5px 0 0}.review li{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.review .tiles{margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}.review .tile{padding:9px 12px}.review .tile b{font-size:21px}.tile.bad b{color:var(--red)}
+.review{max-height:calc(90vh - 170px);overflow:auto;margin-top:8px;padding-right:4px}@media(max-width:600px){.review .tiles{grid-template-columns:repeat(2,1fr)}}
+.review h3,.review h4{margin-bottom:0}
