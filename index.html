@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#004d4d">
 <title>APEX Metal Industries</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=03e6cb0d57">
 </head>
 <body>
 <div id="login" class="login" hidden>
@@ -38,7 +38,7 @@
 <div id="app" class="app" hidden>
 <header class="top">
   <div class="brand"><div class="logo">A</div><div><h1>APEX METAL INDUSTRIES</h1><p>Order, Delivery &amp; Inventory System</p></div></div>
-  <div class="row"><span id="loadStatus" class="pill glass" role="status">Loading...</span><button class="btn white" data-act="backupNow">BACKUP</button><button class="btn dark" data-act="pickFiles">RESTORE</button><button class="btn glass" data-act="account">ACCOUNT</button></div>
+  <div class="row"><span id="loadStatus" class="pill glass" role="status">Loading...</span><button id="update" class="btn alert" data-act="update" hidden>NEW VERSION - REFRESH</button><button class="btn white" data-act="backupNow">BACKUP</button><button class="btn dark" data-act="pickFiles">RESTORE</button><button class="btn glass" data-act="account">ACCOUNT</button></div>
 </header>
 <nav id="tabs" class="tabs" aria-label="Sections">
   <button data-tab="order">1. ORDER ENTRY</button><button data-tab="delivery">2. DELIVERY ENTRY</button><button data-tab="report">3. PENDING REPORT</button><button data-tab="history">4. ORDER HISTORY</button><button data-tab="inventory">5. INVENTORY</button><button data-tab="master">6. MASTER DATA</button><button data-tab="backup">7. BACKUP</button>
@@ -142,10 +142,10 @@
 <input type="file" id="files" accept=".json,.txt,.xlsx" multiple hidden>
 <input type="file" id="fileOpening" accept=".xlsx" hidden>
 <input type="file" id="fileMaster" accept=".xlsx" hidden>
-<script src="config.js"></script>
-<script src="vendor/supabase.js"></script>
-<script src="reports.js"></script>
-<script src="oldapp.js"></script>
-<script src="app.js"></script>
+<script src="config.js?v=043fe64b68"></script>
+<script src="vendor/supabase.js?v=41d8bb734a"></script>
+<script src="reports.js?v=ac133f0247"></script>
+<script src="oldapp.js?v=562428c5cc"></script>
+<script src="app.js?v=07ba466bbb"></script>
 </body>
 </html>

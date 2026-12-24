@@ -265,7 +265,7 @@ const sure = (title, text, ok, f) => dialog(title, `<p class="muted">${text}</p>
 const order = id => view().orders.find(o => o.id === id);
 
 const act = {
-  close: shut, today() { $('orderDate').value = today(); render(); }, yesterday() { $('orderDate').value = yesterday(); render(); },
+  update: () => location.reload(), close: shut, today() { $('orderDate').value = today(); render(); }, yesterday() { $('orderDate').value = yesterday(); render(); },
   more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'receive' ? 40 : 200)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
@@ -399,6 +399,13 @@ document.addEventListener('visibilitychange', () => {
   if (Date.now() - hiddenAt > 60000) { loadAll().catch(e => toast(why(e), true)); nightly(); }
 });
 addEventListener('offline', () => toast('No internet. Changes cannot be saved now.', true)); addEventListener('online', () => user && loadAll().then(() => toast('Connected again')).catch(() => {}));
+
+/* ---------- a newer version of this app on the website ---------- */
+async function newer() {
+  const mine = document.querySelector('script[src^="app.js?"]')?.getAttribute('src'); if (!mine || !$('update').hidden) return;
+  try { const r = await fetch('./?t=' + Date.now(), { cache: 'no-store' }), t = await r.text(); if (r.ok && t.includes('src="app.js?') && !t.includes('"' + mine + '"')) $('update').hidden = false; } catch {}
+}
+setInterval(newer, 120000); document.addEventListener('visibilitychange', () => document.hidden || newer());
 
 /* ---------- sign in and live updates ---------- */
 let channel = null;
