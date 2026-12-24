@@ -171,8 +171,8 @@ const draw = {
     pendingProducts();
   },
   report() {
-    $$('[data-rv]').forEach(b => b.setAttribute('aria-current', b.dataset.rv === repView)); const r = rowsOf.report();
-    if (repView === 'summary') { const s = market(r); $('repView').innerHTML = `<div class="card"><h2>All Market Summary</h2><br>${table('summary', [['Code', 'l', x => `<span class="code">${esc(x.code)}</span>`], ['Name', 'l', x => esc(x.name)], ['Pend Qty', 'c', x => q(x.qty, 'p')], ['Parties', 'c', x => `${x.parties.size} Parties`], ['Total Value', 'r', x => `<b>${money(x.value)}</b>`]], s, 'No pending orders.')}<div class="total"><span>Total Models: ${s.length} | Qty: ${num(sum(s, x => x.qty))}</span><span>Value: <b>${money(val(s))}</b></span></div></div>`; return; }
+    $('repTitle').textContent = repView === 'summary' ? 'All Market Summary' : 'Marketer Wise Party Wise'; const r = rowsOf.report();
+    if (repView === 'summary') { const s = market(r); $('repView').innerHTML = `<div class="card">${table('summary', [['Code', 'l', x => `<span class="code">${esc(x.code)}</span>`], ['Name', 'l', x => esc(x.name)], ['Pend Qty', 'c', x => q(x.qty, 'p')], ['Parties', 'c', x => `${x.parties.size} Parties`], ['Total Value', 'r', x => `<b>${money(x.value)}</b>`]], s, 'No pending orders.')}<div class="total"><span>Total Models: ${s.length} | Qty: ${num(sum(s, x => x.qty))}</span><span>Value: <b>${money(val(s))}</b></span></div></div>`; return; }
     const g = groups(r), n = limits.report || 40;
     $('repView').innerHTML = (g.length ? `<div class="total"><span>Total Pending Qty: ${num(sum(g, x => x.qty))}</span><span>Total Value: <b>${money(val(g))}</b></span></div>` : '<div class="card empty">No pending orders.</div>') + g.slice(0, n).map((x, i) => `<div class="group"><div class="gh"><div><small>Marketer</small><b>${esc(x.marketer)}</b></div><div><small>Party</small><b class="code">${esc(x.party)}</b></div><div class="r"><small>Total Value</small>${q(x.qty, 'p')} <b>${money(x.value)}</b></div></div>${table('g' + i, [['Date', 'l', o => dmy(o.date), 'nw'], ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`], ['Name', 'l', o => esc(o.name) + note(o)], ['Order Qty', 'c', o => q(o.pend, 'p')], ['Price', 'c', o => num(o.price)], ['Disc %', 'c', o => num(o.disc) + '%'], ['After Disc', 'c', o => money(o.after)], ['Total', 'r', o => `<b>${money(o.value)}</b>`]], x.rows, '')}</div>`).join('') + (g.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="report">SHOW MORE (${g.length - n} left)</button>` : '');
   },
@@ -182,7 +182,7 @@ const draw = {
     $('hisTotal').innerHTML = `<span>Total Order: ${num(sum(r, o => o.qty))} | Total Delivery: ${num(sum(r, o => o.del))} | Total Pending: ${num(sum(r, o => o.pend))}</span><span>Records: ${num(r.length)}</span>`;
   },
   inventory() {
-    $$('[data-inv]').forEach(b => { b.setAttribute('aria-current', b.dataset.inv === inv); $('inv-' + b.dataset.inv).hidden = b.dataset.inv !== inv; });
+    ['opening', 'receive', 'requisition', 'stock'].forEach(i => $('inv-' + i).hidden = i !== inv);
     const code = p => `<span class="code">${esc(p.code)}</span>`;
     if (inv === 'opening') $('opTable').innerHTML = table('opening', [['Product Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening Qty', 'c', p => q(p.opening, 'l')], ['Current Stock', 'c', p => q(p.stock, p.stock > 0 ? 't' : 'p')], ['Action', 'c', p => btn('EDIT', 'editOpening', p.id)]], view().products.filter(p => has($('opSearch').value, p.code, p.name)), 'No products yet. Add them in Master Data.');
     if (inv === 'receive') {
@@ -190,7 +190,7 @@ const draw = {
       $('fgList').innerHTML = g.slice(0, n).map((v, i) => `<div class="group voucher"><div class="gh"><b>${dmy(v.date)} | Voucher: ${esc(v.no)}</b><span class="q l">${v.rows.length} Items - ${num(sum(v.rows, x => x.qty))} Pcs</span></div>${table('v' + i, [['Code', 'l', code], ['Product', 'l', x => esc(x.name)], ['Qty', 'c', x => `<b>${num(x.qty)}</b>`], ['Action', 'c', x => `<div class="row">${btn('EDIT', 'editReceive', x.id)}${btn('X', 'delReceive', x.id, 'red')}</div>`]], v.rows, '')}</div>`).join('') + (g.length > n ? '<button type="button" class="btn sm more" data-act="more" data-id="receive">SHOW MORE</button>' : '') || '<p class="empty">No finish goods here.</p>';
     }
     if (inv === 'requisition') {
-      const party = rqView === 'party'; $$('[data-rq]').forEach(b => b.setAttribute('aria-current', b.dataset.rq === rqView)); $('rqTotal').hidden = !party; $('rqTitle').textContent = party ? 'Party Wise Requisition' : 'Product Wise Requisition';
+      const party = rqView === 'party'; $('rqTotal').hidden = !party; $('rqTitle').textContent = party ? 'Party Wise Requisition' : 'Product Wise Requisition';
       $('rqSearch').placeholder = party ? 'Search Party / Marketer / Code / Name' : 'Search Code / Name';
       $('rqNote').textContent = (party ? 'What each party is short of. The current stock is given to the oldest pending order first, and the rest is requisition.' : 'Requisition is the pending order quantity minus the current stock.') + ' Leave the dates empty to count every pending order.';
       if (party) {
@@ -223,7 +223,7 @@ const draw = {
 function render() {
   if (!user) return;
   $$('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab)); $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + tab);
-  $('subtabs').hidden = tab !== 'inventory'; $('rqtabs').hidden = tab !== 'inventory' || inv !== 'requisition'; $('reptabs').hidden = tab !== 'report';
+  $$('.menu button').forEach(b => { const d = b.dataset; b.setAttribute('aria-current', d.rv ? tab === 'report' && d.rv === repView : tab === 'inventory' && (d.rq ? inv === 'requisition' && d.rq === rqView : d.inv === inv)); });
   $('loadStatus').textContent = `${num(DB.products.size)} Products, ${num(DB.parties.size)} Parties, ${num(DB.orders.size)} Orders`;
   draw[tab]();
 }
@@ -391,9 +391,36 @@ async function output(kind, name, b) {
 }
 
 /* ---------- events ---------- */
+const go = f => { clearTimeout(hoverTimer); closeMenu(); f(); render(); scrollTo(0, 0); };
+/* the lists that drop down from PENDING REPORT and INVENTORY */
+let menuOf = null, byHover = false, hoverTimer = 0;
+function closeMenu(back) { if (!menuOf) return; $('menu-' + menuOf.dataset.menu).hidden = true; menuOf.setAttribute('aria-expanded', 'false'); byHover = false; if (back) menuOf.focus(); menuOf = null; }
+function openMenu(name, b, first) {
+  const same = menuOf === b; closeMenu(); if (same && !first) return;
+  const m = $('menu-' + name), h = $('head').getBoundingClientRect(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); m.hidden = false; const r = b.getBoundingClientRect(), top = r.bottom - h.top + 6;
+  m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; m.style.top = top + 'px'; m.style.maxHeight = Math.max(160, innerHeight - r.bottom - 16) + 'px';
+  b.setAttribute('aria-expanded', 'true'); menuOf = b; if (first) (m.querySelector('[aria-current=true]') || m.querySelector('button')).focus();
+}
+/* a mouse that rests on the name opens the list too; leaving it closes the list only after a short wait */
+const later = (f, ms) => { clearTimeout(hoverTimer); hoverTimer = setTimeout(f, ms); };
+$$('[data-menu], .menu').forEach(x => {
+  x.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(hoverTimer); if (x.dataset.menu && menuOf !== x) later(() => { openMenu(x.dataset.menu, x); byHover = true; }, menuOf ? 120 : 220); });
+  x.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(hoverTimer); if (byHover) later(closeMenu, 350); });
+});
+document.addEventListener('pointerdown', e => { if (menuOf && !e.target.closest('.menu') && e.target.closest('button') !== menuOf) closeMenu(); });
+document.addEventListener('keydown', e => {
+  const b = e.target.closest?.('[data-menu]'), m = e.target.closest?.('.menu');
+  if (e.key === 'Escape' && menuOf) { e.preventDefault(); closeMenu(true); } else if (e.key === 'Tab') closeMenu();
+  else if (b && e.key === 'ArrowDown') { e.preventDefault(); openMenu(b.dataset.menu, b, true); }
+  else if (m && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); const l = $$('button', m), i = l.indexOf(e.target); l[{ ArrowDown: (i + 1) % l.length, ArrowUp: (i - 1 + l.length) % l.length, Home: 0, End: l.length - 1 }[e.key]].focus(); }
+});
+addEventListener('resize', () => closeMenu()); $('tabs').addEventListener('scroll', () => { if (menuOf) { const r = menuOf.getBoundingClientRect(), m = $('menu-' + menuOf.dataset.menu), h = $('head').getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; } }, { passive: true });
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.tab) { tab = d.tab; render(); scrollTo(0, 0); } else if (d.inv) { inv = d.inv; render(); scrollTo(0, 0); } else if (d.rq) { rqModes[rqView] = $('rqMode').value; rqView = d.rq; $('rqMode').value = rqModes[rqView]; render(); scrollTo(0, 0); } else if (d.rv) { repView = d.rv; render(); scrollTo(0, 0); } else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
+  if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && byHover) byHover = false; else openMenu(d.menu, b); return; }
+  if (d.tab) go(() => tab = d.tab); else if (d.inv) go(() => { tab = 'inventory'; inv = d.inv; }); else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
+  else if (d.rq) go(() => { tab = 'inventory'; inv = 'requisition'; rqModes[rqView] = $('rqMode').value; rqView = d.rq; $('rqMode').value = rqModes[rqView]; });
+  else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
 });
 /* after a save in Master Data its three lists go back to how they were: search boxes empty, full list, from the top */
 function home() {
@@ -457,6 +484,6 @@ async function enter(u) {
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe();
   } catch (e) { user = null; $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
-function leave() { user = null; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); ['oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'mkList', 'paList', 'prList', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
+function leave() { closeMenu(); user = null; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); ['oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'mkList', 'paList', 'prList', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
 sb.auth.onAuthStateChange((_, s) => setTimeout(() => s?.user ? enter(s.user) : leave(), 0));
 }
