@@ -248,12 +248,12 @@ const forms = {
   fMarketer: async () => { put('marketers', await run(sb.from('apex_marketers').insert({ name: $('mkName').value.trim() }).select())); $('mkName').value = ''; return 'Marketer added'; },
   fParty: async () => { const m = combos.paMarketer.get(); need(m, 'Select a marketer from the list.', 'paMarketer'); put('parties', await run(sb.from('apex_parties').insert({ marketer_id: m.id, name: $('paName').value.trim() }).select())); $('paName').value = ''; $('paName').focus(); return 'Party added'; },
   fProduct: async () => { put('products', await run(sb.from('apex_products').insert({ code: $('prCode').value.trim(), name: $('prName').value.trim(), price: nq('prPrice') || 0 }).select())); ['prCode', 'prName', 'prPrice'].forEach(i => $(i).value = ''); $('prCode').focus(); return 'Product added'; },
-  fLogin: async () => { const { error } = await sb.auth.signInWithPassword({ email: $('liEmail').value.trim(), password: $('liPass').value }); if (error) throw new Error(/invalid/i.test(error.message) ? 'The email or password is not right.' : why(error)); $('liPass').value = ''; },
+  fLogin: async () => { fresh(); const { error } = await sb.auth.signInWithPassword({ email: $('liEmail').value.trim(), password: $('liPass').value }); if (error) throw new Error(/invalid/i.test(error.message) ? 'The email or password is not right.' : why(error)); $('liPass').value = ''; },
   fSetup: async () => {
     need($('suPass').value === $('suPass2').value, 'The two passwords are not the same.', 'suPass2'); const email = $('suEmail').value.trim(), password = $('suPass').value;
     const r = await fetch(APEX.url + '/functions/v1/apex-setup', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APEX.key }, body: JSON.stringify({ code: $('suCode').value, email, password }) }), j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Something went wrong. Try again.');
-    const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; ['suCode', 'suPass', 'suPass2'].forEach(i => $(i).value = '');
+    fresh(); const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; ['suCode', 'suPass', 'suPass2'].forEach(i => $(i).value = '');
   }
 };
 
@@ -305,8 +305,8 @@ const act = {
     if (used) return dialog('Cannot delete', `<p class="muted">${used}</p>`);
     sure('Delete this?', esc((r.code ? r.code + ' - ' : '') + r.name), 'DELETE', async () => { await run(sb.from('apex_' + t).delete().eq('id', id)); drop(t, id); return 'Deleted'; });
   },
-  account() { dialog('Account', `<p class="muted">Signed in as ${esc(user.email)}</p>${field('aOld', 'Current password', '', 'type="password" autocomplete="current-password" required')}${field('aNew', 'New password (10 characters or more)', '', 'type="password" autocomplete="new-password" minlength="10" maxlength="72" required')}<button type="button" class="btn dark wide mt" data-act="signOut">SIGN OUT</button>`, { ok: 'CHANGE PASSWORD', save: async () => { const a = await sb.auth.signInWithPassword({ email: user.email, password: $('aOld').value }); if (a.error) throw new Error('The current password is not right.'); const { error } = await sb.auth.updateUser({ password: $('aNew').value, current_password: $('aOld').value }); if (error) throw error; return 'Password changed'; } }); },
-  async signOut() { shut(); await sb.auth.signOut({ scope: 'local' }); },
+  account() { dialog('Account', `<p class="muted">Signed in as ${esc(user.email)}</p><p class="muted">For safety, you are signed out after ${IDLE} minutes without work.</p>${field('aOld', 'Current password', '', 'type="password" autocomplete="current-password" required')}${field('aNew', 'New password (10 characters or more)', '', 'type="password" autocomplete="new-password" minlength="10" maxlength="72" required')}<button type="button" class="btn dark wide mt" data-act="signOut">SIGN OUT</button>`, { ok: 'CHANGE PASSWORD', save: async () => { const a = await sb.auth.signInWithPassword({ email: user.email, password: $('aOld').value }); if (a.error) throw new Error('The current password is not right.'); const { error } = await sb.auth.updateUser({ password: $('aNew').value, current_password: $('aOld').value }); if (error) throw error; return 'Password changed'; } }); },
+  async signOut() { shut(); notice = ''; await sb.auth.signOut({ scope: 'local' }); },
   async backupNow() { try { const id = await run(sb.rpc('apex_backup_now')); await download(id); toast('Backup saved on the server and downloaded'); if (tab === 'backup') draw.backup(); } catch (e) { toast(why(e), true); } },
   async dlBackup(id) { try { await download(id); } catch (e) { toast(why(e), true); } },
   useBackup(id) { const b = backups.find(x => x.id === id); sure('Restore this backup?', `All data goes back to ${esc(new Date(b.created_at).toLocaleString('en-GB'))}, with ${num(b.counts.orders)} orders. A backup of the current data is saved first.`, 'RESTORE', async () => { await run(sb.rpc('apex_restore_backup', { p_id: id })); await loadAll(); return 'Backup restored'; }); },
@@ -412,16 +412,26 @@ async function newer() {
 }
 setInterval(newer, 120000); document.addEventListener('visibilitychange', () => document.hidden || newer());
 
+/* ---------- automatic sign out when nobody is working ---------- */
+const IDLE = 30, SEEN = 'apex_seen'; let seenAt = 0, notice = '';
+const seen = () => Math.max(seenAt, Number(keep.get(SEEN)) || 0), stale = () => seen() > 0 && Date.now() - seen() >= IDLE * 60000;
+const fresh = () => { seenAt = Date.now(); keep.set(SEEN, seenAt); };
+async function tired() { notice = `You were signed out for safety after ${IDLE} minutes without work. Please sign in again.`; leave(); try { await sb.auth.signOut({ scope: 'local' }); } catch {} }
+function working() { if (!user) return; if (stale()) return void tired(); if (Date.now() - seenAt > 3000) { const warned = Date.now() - seen() > (IDLE - 1) * 60000; fresh(); if (warned) $('toast').hidden = true; } }
+function resting() { if (!user) return; if (stale()) return void tired(); const left = Math.ceil((IDLE * 60000 - (Date.now() - seen())) / 1000); if (left <= 60) toast(`No work for a while. Signing out in ${left} seconds. Move the mouse or touch the screen to stay.`, true); }
+['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove', 'input'].forEach(t => addEventListener(t, working, { passive: true, capture: true }));
+setInterval(resting, 5000); document.addEventListener('visibilitychange', () => document.hidden || resting()); addEventListener('pageshow', resting);
+
 /* ---------- sign in and live updates ---------- */
 let channel = null;
 async function enter(u) {
-  if (user?.id === u.id) return; user = u;
+  if (user?.id === u.id) return; if (stale()) return void tired(); user = u; fresh(); notice = '';
   try {
-    if (!await run(sb.rpc('apex_is_member'))) { user = null; await sb.auth.signOut({ scope: 'local' }); return void ($('fLogin').querySelector('.err').textContent = 'This account may not use this system.'); }
+    if (!await run(sb.rpc('apex_is_member'))) { notice = 'This account may not use this system.'; leave(); return void await sb.auth.signOut({ scope: 'local' }); }
     $('login').hidden = true; $('app').hidden = false; await loadAll(); nightly();
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe();
   } catch (e) { user = null; $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
-function leave() { user = null; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); ['oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'mkList', 'paList', 'prList', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); }
+function leave() { user = null; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); ['oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'mkList', 'paList', 'prList', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
 sb.auth.onAuthStateChange((_, s) => setTimeout(() => s?.user ? enter(s.user) : leave(), 0));
 }
