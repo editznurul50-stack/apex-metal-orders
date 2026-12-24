@@ -367,7 +367,7 @@ async function output(kind, name, b) {
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.tab) { tab = d.tab; render(); } else if (d.inv) { inv = d.inv; render(); } else if (d.rv) { repView = d.rv; render(); } else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
+  if (d.tab) { tab = d.tab; render(); scrollTo(0, 0); } else if (d.inv) { inv = d.inv; render(); scrollTo(0, 0); } else if (d.rv) { repView = d.rv; render(); } else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
 });
 /* after a save in Master Data its three lists go back to how they were: search boxes empty, full list, from the top */
 function home() {
@@ -375,7 +375,7 @@ function home() {
   const s = $('tab-master'); $$('input[type=search]', s).forEach(i => i.value = ''); limits = {}; changed();
   setTimeout(() => {
     $$('.list,.scroll', s).forEach(x => x.scrollTop = 0);
-    const first = $$('.list,.scroll,.group', s).find(x => x.offsetParent); if (first && first.getBoundingClientRect().top < 0) scrollBy(0, first.getBoundingClientRect().top - 70);
+    const first = $$('.list,.scroll,.group', s).find(x => x.offsetParent); const y = $('head').offsetHeight + 60; if (first && first.getBoundingClientRect().top < y) scrollBy(0, first.getBoundingClientRect().top - y);
   }, 80);
 }
 document.addEventListener('submit', e => {
@@ -399,6 +399,10 @@ document.addEventListener('visibilitychange', () => {
   if (Date.now() - hiddenAt > 60000) { loadAll().catch(e => toast(why(e), true)); nightly(); }
 });
 addEventListener('offline', () => toast('No internet. Changes cannot be saved now.', true)); addEventListener('online', () => user && loadAll().then(() => toast('Connected again')).catch(() => {}));
+
+/* the company name and the menu stay in place while the data scrolls under them */
+new ResizeObserver(() => document.documentElement.style.setProperty('--head', $('head').offsetHeight + 'px')).observe($('head'));
+addEventListener('scroll', () => $('head').classList.toggle('stuck', scrollY > 4), { passive: true });
 
 /* ---------- a newer version of this app on the website ---------- */
 async function newer() {
