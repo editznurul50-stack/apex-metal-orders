@@ -93,7 +93,7 @@ const paItems = m => () => view().parties.filter(p => !m() || p.marketer_id === 
 const prItems = () => view().products.map(p => ({ id: p.id, label: `${p.code} - ${p.name}`, html: `<b>${esc(p.code)}</b> - ${esc(p.name)} - ${money(p.price)}` }));
 
 /* the discount kept with the party is written in the order by itself; it can still be changed for one order */
-const partyDisc = () => +DB.parties.get(combos.oParty.get()?.id)?.discount_pct || 0, useDisc = () => { $('oDisc').value = partyDisc(); orderInfo(); };
+const partyDisc = () => +DB.parties.get(combos.oParty.get()?.id)?.discount_pct || 0, useDisc = () => { $('oDisc').value = partyDisc(); if (combos.oParty.get()) cart.forEach(x => { if (x.auto) x.disc = partyDisc(); }); drawCart(); keepCart(); orderInfo(); };
 combo('oMarketer', { items: mkItems, pick: () => { combos.oParty.set(null); useDisc(); $('oParty').focus(); }, clear: () => { combos.oParty.set(null); useDisc(); } });
 combo('oParty', { items: paItems(() => combos.oMarketer.get()), pick: x => { const p = DB.parties.get(x.id); if (!combos.oMarketer.get()) combos.oMarketer.set(mkItems().find(m => m.id === p.marketer_id)); useDisc(); $('oProduct').focus(); }, clear: useDisc });
 combo('oProduct', { items: prItems, pick: x => { $('oPrice').value = +DB.products.get(x.id).price; orderInfo(); $('oQty').focus(); }, clear: orderInfo });
@@ -236,7 +236,7 @@ const draw = {
     $('oeTable').innerHTML = table('orders', [['Date', 'l', b => dmy(b.date), 'nw'], ['Party Name', 'l', who1], ['Marketer', 'l', b => esc(b.marketer)], ['Products', 'c', b => q2(items(b))], ['Order Qty', 'c', b => q(b.pend, 'p')], ['Total Value', 'r', b => `<b>${money(b.value)}</b>`], ['Action', 'c', b => `<div class="row">${btn('VIEW', 'viewOrder', b.key)}${btn('DELETE', 'delBill', b.key, 'red')}</div>`]], g, 'No pending orders here.');
     $('oeTotal').innerHTML = `<span>Total Order Qty: ${num(sum(r, o => o.pend))}</span><span>Total Value: <b>${money(val(r))}</b></span>`;
     $('oeParty').innerHTML = '<br>' + table('oeParty', [['Marketer', 'l', g => esc(g.marketer)], ['Party Name', 'l', g => esc(g.party)], ['Items', 'c', g => g.rows.length], ['Order Qty', 'c', g => q(g.qty, 't')], ['Total Value', 'r', g => `<b>${money(g.value)}</b>`]], groups(r), 'No data.');
-    orderInfo();
+    drawCart(); orderInfo();
   },
   delivery() {
     const r = rowsOf.delivery(), g = bills(r); $('dlCount').textContent = `${many(g.length, 'Order')}, ${many(r.length, 'Product')}`;
@@ -316,6 +316,31 @@ function orderInfo() {
   const price = nq('oPrice') || 0, after = price * (1 - (nq('oDisc') || 0) / 100);
   $('oCalc').innerHTML = `<span>${price === p.price ? 'DEFAULT' : 'CUSTOM'} Price: ${num(price)}</span><span>After Disc: <b>${money(after)}</b></span><span>Total: <b>${money(after * (nq('oQty') || 0))}</b></span>`;
 }
+/* the products of the order that is being written. They are kept on this device until SUBMIT ORDER, also when the page closes or signs out */
+let cart = [], cartHtml = ''; const CART = 'apex_order_draft';
+const lineValue = x => x.qty * x.price * (1 - x.disc / 100), cartTotal = () => `<span>Products: ${num(cart.length)}</span><span>Qty: ${num(sum(cart, x => x.qty))}</span><span>Total: <b>${money(cart.reduce((t, x) => t + lineValue(x), 0))}</b></span>`;
+const cartList = () => cart.length ? `<div class="head"><b>Products in this order</b><span class="tag wait">Not saved yet</span></div><ul>${cart.map(x => { const p = DB.products.get(x.id); return `<li><div class="cartname"><b class="code">${esc(p.code)}</b> - ${esc(p.name)}${note(x)}</div><button type="button" class="btn xs red" data-act="cartDrop" data-id="${esc(x.key)}" aria-label="Remove ${esc(p.code)}">X</button><div class="cartnums"><input class="in" type="number" inputmode="decimal" min="0" step="any" value="${x.qty}" data-cart="${esc(x.key)}" aria-label="Qty of ${esc(p.code)}"><span>x ${money(x.price * (1 - x.disc / 100))}${x.disc ? `<small>${num(x.price)} - ${num(x.disc)}%</small>` : ''}</span><b data-value="${esc(x.key)}">${money(lineValue(x))}</b></div></li>`; }).join('')}</ul><div class="calc" id="oCartTotal">${cartTotal()}</div><button type="button" class="linkbtn" data-act="cartClear">Remove all products</button>` : '<p class="muted">Add every product of this order here. Then press SUBMIT ORDER once.</p>';
+function drawCart() {
+  if (!user || !loaded) return;
+  const there = cart.filter(x => DB.products.has(x.id)); if (there.length < cart.length) { cart = there; keepCart(); toast('A product was deleted from Master Data, so it left this order.', true); }
+  $('oSubmit').textContent = cart.length ? `SUBMIT ORDER (${many(cart.length, 'Product')})` : 'SUBMIT ORDER';
+  const html = cartList();
+  if (html !== cartHtml) { cartHtml = html; $('oCart').innerHTML = html; }
+}
+function keepCart() { if (!user || !loaded) return; const d = $('orderDate').value; keep.set(CART, cart.length ? JSON.stringify({ user: user.id, marketer: combos.oMarketer.get()?.id, party: combos.oParty.get()?.id, date: d === today() ? '' : d, items: cart }) : ''); }
+function bringCart() {
+  let d; try { d = JSON.parse(keep.get(CART) || 'null'); } catch {} if (!d || d.user !== user.id || !Array.isArray(d.items) || !d.items.length) return drawCart();
+  cart = d.items; combos.oMarketer.set(mkItems().find(m => m.id === d.marketer) || null); combos.oParty.set(paItems(() => null)().find(p => p.id === d.party) || null); if (d.date) $('orderDate').value = d.date;
+  $('oDisc').value = partyDisc(); drawCart(); render(); toast('Your unfinished order is still here. Press SUBMIT ORDER to save it.');
+}
+/* puts the product that is written in the boxes on the list */
+function addToCart() {
+  const pr = combos.oProduct.get(), qty = nq('oQty'), price = nq('oPrice'), disc = nq('oDisc') || 0, words = $('oNote').value.trim();
+  need(combos.oMarketer.get(), 'Select a marketer.', 'oMarketer'); need(combos.oParty.get(), 'Select a party.', 'oParty'); need(pr, 'Select a product.', 'oProduct'); need(qty > 0, 'Enter the quantity.', 'oQty'); need(price >= 0, 'Enter the price.', 'oPrice'); need(disc >= 0 && disc <= 100, 'Discount must be 0 to 100.', 'oDisc');
+  const code = DB.products.get(pr.id)?.code || ''; need(!cart.some(x => x.id === pr.id && x.price === price && x.disc === disc && x.note === words), `${code} is already in this order. Change its quantity in the list below.`);
+  cart.push({ key: crypto.randomUUID(), id: pr.id, qty, price, disc, auto: disc === partyDisc(), note: words });
+  combos.oProduct.set(null); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); useDisc(); return code;
+}
 function pendingProducts() {
   const s = $('dProduct'), cur = s.value, p = combos.dParty.get(), g = p ? market(view().orders.filter(o => o.party_id === p.id && o.pend > 0).map(o => ({ ...o }))) : [], ids = new Map(view().products.map(x => [x.code, x.id]));
   s.innerHTML = `<option value="">${!p ? 'Select a party first' : g.length ? 'Select Product' : 'Nothing pending for this party'}</option>` + g.map(x => `<option value="${esc(ids.get(x.code))}">${esc(x.code)} - ${esc(x.name)} - Pending ${num(x.qty)}</option>`).join(''); s.value = cur; if (s.selectedIndex < 0) s.value = ''; deliveryInfo();
@@ -325,17 +350,24 @@ function deliveryInfo() {
   $('dInfo').textContent = `Pending: ${num(sum(view().orders.filter(o => o.party_id === pa.id && o.product_id === p.id), o => o.pend))} | Current Stock: ${num(p.stock)}`;
 }
 /* runs one save: button off while saving, message under the form if it fails */
-async function save(form, fn) {
-  const e = form.querySelector('.err'), b = form.querySelector('button.btn:not([type=button])'); if (b.disabled) return; e.textContent = ''; b.disabled = true;
-  try { const m = await fn(); if (m) toast(m); } catch (x) { e.textContent = why(x); } finally { b.disabled = false; }
+async function save(form, fn, by) {
+  const near = by?.previousElementSibling, e = near?.matches('.err') ? near : form.querySelector('.err'), all = $$('button.btn:not([type=button])', form); if (all.some(b => b.disabled)) return; $$('.err', form).forEach(x => x.textContent = ''); all.forEach(b => b.disabled = true);
+  try { const m = await fn(); if (m) toast(m); } catch (x) { e.textContent = why(x); } finally { all.forEach(b => b.disabled = false); }
 }
 const need = (ok, m, i) => { if (!ok) { if (i) $(i).focus(); throw new Error(m); } };
 const forms = {
-  fOrder: async () => {
-    const pa = combos.oParty.get(), pr = combos.oProduct.get(), qty = nq('oQty'), price = nq('oPrice'), disc = nq('oDisc') || 0;
-    need(combos.oMarketer.get(), 'Select a marketer.', 'oMarketer'); need(pa, 'Select a party.', 'oParty'); need(pr, 'Select a product.', 'oProduct'); need(qty > 0, 'Enter the quantity.', 'oQty'); need(price >= 0, 'Enter the price.', 'oPrice'); need(disc >= 0 && disc <= 100, 'Discount must be 0 to 100.', 'oDisc'); need($('orderDate').value, 'Select the order date.', 'orderDate');
-    put('orders', await run(sb.from('apex_orders').insert({ order_date: $('orderDate').value, party_id: pa.id, product_id: pr.id, qty, price, default_price: DB.products.get(pr.id).price, discount_pct: disc, note: $('oNote').value.trim() }).select()));
-    combos.oProduct.set(null); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); useDisc(); $('oProduct').focus(); return 'Order added';
+  fOrder: async by => {
+    if (by === 'add') { const code = addToCart(); $('oProduct').focus(); return `${code} added to the list`; }
+    if (combos.oProduct.get() || $('oProduct').value || $('oQty').value) addToCart(); /* the last product may still be in the boxes */
+    need(cart.length, 'Add a product first.', 'oProduct'); need(combos.oMarketer.get(), 'Select a marketer.', 'oMarketer'); const pa = combos.oParty.get(); need(pa, 'Select a party.', 'oParty'); need(DB.parties.has(pa.id), 'This party was deleted. Select another party.', 'oParty'); need($('orderDate').value, 'Select the order date.', 'orderDate');
+    const bad = cart.find(x => !(x.qty > 0)); need(!bad, `Enter the quantity of ${DB.products.get(bad?.id)?.code}.`);
+    /* one request saves all of them or none. Each line has its own id, so pressing again after a lost connection cannot save it twice */
+    const sent = cart.map(x => ({ id: x.key, order_date: $('orderDate').value, party_id: pa.id, product_id: x.id, qty: x.qty, price: x.price, default_price: DB.products.get(x.id).price, discount_pct: x.disc, note: x.note }));
+    const { data, error } = await sb.from('apex_orders').insert(sent).select();
+    if (error) { if (error.code !== '23505') throw error; await loadAll(); } else put('orders', data);
+    const n = cart.length; cart = cart.filter(x => !DB.orders.has(x.key)); drawCart(); keepCart();
+    if (cart.length) throw new Error(`${many(n - cart.length, 'product')} of this order was saved before. Press SUBMIT ORDER again for the rest.`);
+    combos.oMarketer.set(null); combos.oParty.set(null); useDisc(); scrollTo(0, 0); return `Order submitted: ${pa.label}, ${many(n, 'product')}`;
   },
   fDelivery: async () => {
     const pa = combos.dParty.get(), pr = $('dProduct').value, qty = nq('dQty'), d = $('dDate').value;
@@ -365,7 +397,7 @@ const sure = (title, text, ok, f) => dialog(title, `<p class="muted">${text}</p>
 const order = id => view().orders.find(o => o.id === id);
 
 const act = {
-  update: () => location.reload(), close: shut, closeWin: shutWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); }, yesterday() { $('orderDate').value = yesterday(); render(); },
+  update: () => location.reload(), close: shut, closeWin: shutWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
   more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'receive' || k === 'rqParty' ? 40 : 200)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
@@ -389,6 +421,8 @@ const act = {
       ids.forEach(id => drop('orders', id)); return kept.length ? `${many(ids.length, 'product')} deleted from the order` : 'Order deleted';
     } });
   },
+  cartDrop(key) { cart = cart.filter(x => x.key !== key); drawCart(); keepCart(); },
+  cartClear() { sure('Remove all products from this list?', `${many(cart.length, 'product')} will be removed. Saved orders are not changed.`, 'REMOVE', async () => { cart = []; drawCart(); keepCart(); }); },
   delOrder(id) {
     const o = order(id); if (o.del > 0) return dialog('This product has deliveries', `<p class="muted">${num(o.del)} pcs of it are already delivered, so it cannot be deleted. To stop the rest, press EDIT and set the order quantity to ${num(o.del)}.</p>`);
     sure('Delete this product from the order?', `${esc(o.party)}, ${esc(o.code)} - ${esc(o.name)}, ${num(o.qty)} pcs.`, 'DELETE', async () => { await run(sb.from('apex_orders').delete().eq('id', id)); drop('orders', id); return 'Product deleted from the order'; });
@@ -589,10 +623,14 @@ function home() {
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target;
   if (f.id === 'fDlg') { const next = e.submitter?.value === 'next'; save(f, async () => { const m = await onSave(); if (next) act.addMaster('', $('eM') && combos.eM.get()); else shut(); home(); return m; }); }
-  else save(f, async () => { const m = await forms[f.id](); if (m) home(); return m; });
+  else save(f, async () => { const m = await forms[f.id](e.submitter?.value); if (m) home(); return m; }, e.submitter);
 });
 document.addEventListener('input', e => { const f = e.target.dataset.f; if (f) { clearTimeout(pending); pending = setTimeout(() => draw[f](), e.target.type === 'search' ? 120 : 0); } });
-['oQty', 'oPrice', 'oDisc'].forEach(i => $(i).addEventListener('input', orderInfo)); $('dProduct').addEventListener('change', () => { deliveryInfo(); if ($('dProduct').value) $('dQty').focus(); }); $('orderDate').addEventListener('change', render);
+['oQty', 'oPrice', 'oDisc'].forEach(i => $(i).addEventListener('input', orderInfo)); $('dProduct').addEventListener('change', () => { deliveryInfo(); if ($('dProduct').value) $('dQty').focus(); }); $('orderDate').addEventListener('change', () => { render(); keepCart(); });
+/* a quantity typed in the list counts at once, without drawing the list again under the fingers */
+$('oCart').addEventListener('input', e => { const x = cart.find(x => x.key === e.target.dataset.cart); if (!x) return; x.qty = Number(e.target.value) || 0; $$('[data-value]', $('oCart')).find(b => b.dataset.value === x.key).textContent = money(lineValue(x)); $('oCartTotal').innerHTML = cartTotal(); cartHtml = cartList(); keepCart(); });
+$('oCart').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.cart) { e.preventDefault(); $('oProduct').focus(); } });
+$('oCart').addEventListener('change', drawCart);
 $('oQty').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('oDisc').focus(); $('oDisc').select(); } });
 $('fgVoucher').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('fgProduct').focus(); } });
 $('autoDl').addEventListener('change', e => keep.set('apex_auto_download', e.target.checked ? '1' : '0'));
@@ -640,10 +678,10 @@ async function enter(u) {
   if (user?.id === u.id) return; if (stale()) return void tired(); user = u; fresh(); notice = '';
   try {
     if (!await run(sb.rpc('apex_is_member'))) { notice = 'This account may not use this system.'; leave(); return void await sb.auth.signOut({ scope: 'local' }); }
-    $('login').hidden = true; $('app').hidden = false; await loadAll(); nightly();
+    $('login').hidden = true; $('app').hidden = false; await loadAll(); bringCart(); nightly();
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { arrived++; if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe(linked);
   } catch (e) { user = null; $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
-function leave() { closeMenu(); user = null; loaded = false; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
+function leave() { closeMenu(); user = null; loaded = false; cart = []; cartHtml = ''; $('oCart').innerHTML = ''; ['oMarketer', 'oParty', 'oProduct'].forEach(i => combos[i].set(null)); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
 sb.auth.onAuthStateChange((_, s) => setTimeout(() => s?.user ? enter(s.user) : leave(), 0));
 }
