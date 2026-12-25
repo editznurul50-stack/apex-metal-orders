@@ -749,26 +749,20 @@ $$('[data-menu], .menu').forEach(x => {
   x.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(hoverTimer); if (byHover) later(closeMenu, 350); });
 });
 document.addEventListener('pointerdown', e => { if (menuOf && !e.target.closest('.menu') && e.target.closest('button') !== menuOf) closeMenu(); });
-/* The menus with the arrow keys: Left and Right go over SALES, INVENTORY and BACKUP, Down opens a menu, Up and Down go over its lines.
-   On a manager Right opens its lines and Left closes them, from a line Left goes back to its manager. Enter opens, Esc closes, and F10 comes to the menus from anywhere */
+/* The menus with the arrow keys: Left and Right always go over SALES, INVENTORY and BACKUP, from the page, from a menu and from its lines. Down goes into the open menu, Up and Down go over its lines.
+   Enter opens a manager or a page, Esc closes, and F10 comes to the menus from anywhere. A box with something in it, a date and a choice list keep Left and Right for themselves */
 function beside(b, by, into) {
-  const l = $$('#tabs button').filter(x => x.offsetParent), to = l[(l.indexOf(b) + by + l.length) % l.length], open = !!menuOf; clearTimeout(hoverTimer); closeMenu(); to.focus(); if (open && to.dataset.menu) openMenu(to.dataset.menu, to, into);
+  const l = $$('#tabs button').filter(x => x.offsetParent), to = l[(l.indexOf(b) + by + l.length) % l.length]; clearTimeout(hoverTimer); closeMenu(); byHover = false; to.focus(); if (to.dataset.menu) openMenu(to.dataset.menu, to, into);
 }
+const ownSides = t => !!t.closest('select, [contenteditable]') || t.matches('input, textarea') && !/^(checkbox|radio|button|submit)$/.test(t.type) && (t.value !== '' || /^(date|time|month|range)$/.test(t.type) || t.validity.badInput);
 document.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !user) return;
-  const t = e.target, b = t.closest?.('#tabs button'), m = menuOf && t.closest?.('.menu'), by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], did = () => e.preventDefault();
+  const t = e.target, b = t.closest?.('#tabs button'), m = menuOf && t.closest?.('.menu'), by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], did = () => e.preventDefault(), at = () => menuOf || $('tabs').querySelector('[aria-current=true]') || $('tabs').querySelector('button');
   if (e.key === 'Escape' && menuOf) { did(); closeMenu(true); }
   else if (document.querySelector('dialog[open]')) return;
-  else if (e.key === 'F10' || by && t === document.body) { did(); ($('tabs').querySelector('[aria-current=true]') || $('tabs').querySelector('button')).focus(); }
-  else if (b && by) { did(); beside(b, by); }
-  else if (b?.dataset.menu && e.key === 'ArrowDown') { did(); openMenu(b.dataset.menu, b, true); }
-  else if (m && by) {
-    did(); const fold = t.dataset.fold !== undefined, open = t.getAttribute('aria-expanded') === 'true', name = t.closest('.grp')?.firstElementChild;
-    if (fold && by > 0) { setFold(t, true); const s = t.nextElementSibling; (s.querySelector('[aria-current=true]') || s.querySelector('button')).focus(); }
-    else if (fold && open) setFold(t, false);
-    else if (!fold && name && by < 0) name.focus();
-    else beside(menuOf, by, true);
-  }
+  else if (e.key === 'F10') { did(); at().focus(); }
+  else if (by && !ownSides(t)) { did(); beside(b || at(), by, !!m); }
+  else if (b && e.key === 'ArrowDown') { did(); if (!b.dataset.menu) b.click(); else if (menuOf === b) { byHover = false; $('menu-' + b.dataset.menu).querySelector('button').focus(); } else openMenu(b.dataset.menu, b, true); }
   else if (m && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { did(); const l = $$('button', m).filter(x => x.offsetParent), i = l.indexOf(t); l[{ ArrowDown: (i + 1) % l.length, ArrowUp: (i - 1 + l.length) % l.length, Home: 0, End: l.length - 1 }[e.key]].focus(); }
 });
 /* ---------- keyboard shortcuts ----------
