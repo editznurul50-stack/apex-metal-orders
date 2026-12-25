@@ -37,8 +37,10 @@ async function pages(t) {
   for (let a = 0; ; a += 1000) { const d = await run(sb.from('apex_' + t).select('*').order('created_at').order('id').range(a, a + 999)); out.push(...d); if (d.length < 1000) return out; }
 }
 let loaded = false;
+let arrived = 0; /* changes that came from another phone or computer */
 async function loadAll() {
-  const all = await Promise.all(TABLES.map(pages));
+  let all, n, i = 0; do { n = arrived; all = await Promise.all(TABLES.map(pages)); } while (n !== arrived && ++i < 4); /* a change that came while the lists were loading must not be lost */
+  if (!user) return;
   TABLES.forEach((t, i) => DB[t] = new Map(all[i].map(r => [r.id, r]))); loaded = true; changed();
 }
 const put = (t, rows) => { [].concat(rows).forEach(r => DB[t].set(r.id, r)); changed(); };
@@ -593,9 +595,9 @@ let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; } if (!user) return;
   if (day !== today()) { DAILY.forEach(i => { if ($(i).value === day) $(i).value = today(); }); day = today(); render(); }
-  if (Date.now() - hiddenAt > 60000) { loadAll().catch(e => toast(why(e), true)); nightly(); }
+  if (Date.now() - hiddenAt > 5000) { loadAll().catch(e => toast(why(e), true)); nightly(); }
 });
-addEventListener('offline', () => toast('No internet. Changes cannot be saved now.', true)); addEventListener('online', () => user && loadAll().then(() => toast('Connected again')).catch(() => {}));
+addEventListener('offline', () => { document.documentElement.dataset.live = 'off'; toast('No internet. Changes cannot be saved now.', true); }); addEventListener('online', () => user && loadAll().then(() => toast('Connected again')).catch(() => {}));
 
 /* the company name and the menu stay in place while the data scrolls under them */
 new ResizeObserver(() => document.documentElement.style.setProperty('--head', $('head').offsetHeight + 'px')).observe($('head'));
@@ -620,12 +622,14 @@ setInterval(resting, 5000); document.addEventListener('visibilitychange', () => 
 
 /* ---------- sign in and live updates ---------- */
 let channel = null;
+/* after every new connection the lists are read again, so what was changed elsewhere in the meantime is shown too */
+function linked(s) { const on = s === 'SUBSCRIBED'; document.documentElement.dataset.live = on ? 'on' : navigator.onLine ? '' : 'off'; if (on && user) loadAll().catch(() => {}); }
 async function enter(u) {
   if (user?.id === u.id) return; if (stale()) return void tired(); user = u; fresh(); notice = '';
   try {
     if (!await run(sb.rpc('apex_is_member'))) { notice = 'This account may not use this system.'; leave(); return void await sb.auth.signOut({ scope: 'local' }); }
     $('login').hidden = true; $('app').hidden = false; await loadAll(); nightly();
-    channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe();
+    channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { arrived++; if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe(linked);
   } catch (e) { user = null; $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
 function leave() { closeMenu(); user = null; loaded = false; if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }

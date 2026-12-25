@@ -4,6 +4,8 @@ window.Reports = (() => {
   const load = src => window.APEX_ONE_FILE ? null : loaded[src] ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete loaded[src]; s.remove(); no(new Error('Could not load the export tool. Check the internet.')); }; document.head.append(s); });
   const excel = async () => { await load('vendor/exceljs.min.js'); return window.ExcelJS; };
   function save(data, type, name) {
+    /* in the Android app the phone saves the file */
+    if (window.ApexPhone) { const f = new FileReader(); f.onload = () => window.ApexPhone.save(name, type, f.result.split(',')[1] || ''); f.readAsDataURL(new Blob([data], { type })); return; }
     const u = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })), a = document.createElement('a');
     a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 20000);
   }

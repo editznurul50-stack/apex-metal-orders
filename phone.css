@@ -1,0 +1,30 @@
+/* The look of the Android app. Every rule needs html.phone, which phone.js sets only there. */
+.phone{overflow-y:auto;scroll-padding-bottom:90px;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+.phone body{-webkit-user-select:none;user-select:none}.phone :is(input,textarea,td,.wininfo,.info){-webkit-user-select:text;user-select:text}
+.phone .app{padding:0 10px 84px;max-width:none}
+.phone .freeze{margin:0 -10px;padding:0}
+.phone .top{border-radius:0;padding:9px 14px;flex-wrap:nowrap;box-shadow:0 2px 10px #004d4d40}
+.phone .top .mark{width:154px;height:36px}.phone .top .brand p,.phone #loadStatus,.phone .top .btn:not(#update){display:none}
+.phone .top .row{flex-wrap:nowrap;gap:8px}.phone #update{min-height:36px;padding:0 12px;font-size:11.5px}
+.phone #live{display:flex;align-items:center;gap:7px;background:#ffffff24;color:#fff;font-size:12px;padding:5px 12px}
+.phone #live::before{content:"";width:8px;height:8px;border-radius:50%;background:#fbbf24}.phone #live::after{content:"CONNECTING"}
+.phone[data-live=on] #live::before{background:#4ade80}.phone[data-live=on] #live::after{content:"LIVE"}
+.phone[data-live=off] #live::before{background:#f87171}.phone[data-live=off] #live::after{content:"OFFLINE"}
+.phone .tabs,.phone .freeze .tabs{position:fixed;z-index:65;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin:0;padding:5px 4px 6px;overflow:visible;background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 18px #004d4d1f}
+.phone .tabs button,.phone .tabs button[data-menu]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:54px;padding:0;border:0;border-radius:12px;background:none;color:#5c7674;font-size:11.5px;font-weight:600;box-shadow:none}
+.phone .tabs button[hidden]{display:none}.phone .tabs button::after{display:none}
+.phone .tabs svg{width:52px;height:29px;padding:3px 0;border-radius:99px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.phone .tabs button[aria-current=true]{color:var(--teal);font-weight:700}.phone .tabs button[aria-current=true] svg{background:var(--tint2)}
+.phone .tabs button:active svg{background:var(--edge)}
+html.phone.typing .tabs{display:none}
+/* the lists open as a sheet from the bottom */
+.phone .menu,.phone #menu-inventory{position:fixed;z-index:62;left:0!important;right:0;top:auto!important;bottom:66px;width:auto;max-width:none;min-width:0;max-height:calc(100vh - 150px)!important;padding:6px 10px 14px;border:0;border-radius:22px 22px 0 0;box-shadow:0 0 0 100vmax #02201f80;animation:sheet .2s cubic-bezier(.2,.7,.3,1)}
+.phone .menu[hidden]{display:none}@keyframes sheet{from{transform:translateY(40%);opacity:0}}
+.sheet{padding:10px 10px 8px;font-size:17px;font-weight:700;color:var(--deep)}.sheet::before{content:"";display:block;width:38px;height:4px;margin:0 auto 12px;border-radius:9px;background:var(--edge)}
+.phone .menu button{min-height:58px}
+.phone .btn:active{filter:brightness(.88)}
+.phone .card{padding:14px;box-shadow:0 1px 4px #004d4d14}
+.phone main>section{animation:page .18s ease-out}@keyframes page{from{opacity:.35;transform:translateY(6px)}}
+.phone .toast{bottom:86px;width:max-content}
+.phone dialog:not(.side){width:calc(100vw - 20px)}
+@media(prefers-reduced-motion:reduce){.phone .menu,.phone main>section{animation:none}}

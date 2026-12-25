@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app">APEX Metal</string>
+  <color name="dark">#004D4D</color>
+  <color name="teal">#008080</color>
+  <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorPrimary">@color/teal</item>
+    <item name="android:colorAccent">@color/teal</item>
+    <item name="android:statusBarColor">@color/dark</item>
+    <item name="android:navigationBarColor">@color/dark</item>
+    <item name="android:windowBackground">@color/dark</item>
+  </style>
+</resources>
