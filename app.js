@@ -74,17 +74,20 @@ function view() {
 }
 
 /* ---------- search boxes with Arrow + Enter ---------- */
-const combos = {};
+const combos = {}; let pressing = false;
+addEventListener('pointerdown', () => { pressing = true; }, true); ['pointerup', 'pointercancel'].forEach(t => addEventListener(t, () => setTimeout(() => { pressing = false; dispatchEvent(new Event('pressdone')); }), true));
 function combo(id, { items, pick, clear }) {
   const inp = $(id), ul = document.createElement('ul'); let list = [], at = 0, sel = null;
   ul.hidden = true; ul.id = id + '-list'; ul.setAttribute('role', 'listbox'); inp.after(ul); inp.autocomplete = 'off'; inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-controls', ul.id); inp.setAttribute('aria-expanded', 'false');
   const draw = () => { ul.innerHTML = list.map((x, i) => `<li role="option" data-i="${i}" aria-selected="${i === at}">${x.html || esc(x.label)}</li>`).join('') || '<li>Nothing found</li>'; ul.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); };
-  const open = all => { const q = all ? '' : inp.value; list = items().filter(x => has(q, x.label)).slice(0, 80); const w = q.trim().toLowerCase(); at = Math.max(0, w ? list.findIndex(x => { const l = x.label.toLowerCase(); return l === w || l.startsWith(w + ' - '); }) : 0); /* the exact name or code comes first */ ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); draw(); };
+  const open = all => { const q = all ? '' : inp.value; list = items().filter(x => has(q, x.label)).slice(0, 80); const w = q.trim().toLowerCase(); at = Math.max(0, w ? list.findIndex(x => { const l = x.label.toLowerCase(); return l === w || l.startsWith(w + ' - '); }) : 0); /* the exact name or code comes first */ ul.classList.remove('gone'); ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); draw(); };
   const shut = () => { ul.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
   const choose = x => { sel = x; inp.value = x.label; shut(); pick?.(x); };
   inp.addEventListener('focus', () => { inp.select(); open(true); }); inp.addEventListener('click', () => ul.hidden && open(true));
   inp.addEventListener('input', () => { if (sel) { sel = null; clear?.(); } else if (!inp.value) clear?.(); open(); });
-  inp.addEventListener('blur', () => { shut(); if (!sel && inp.value) { const m = items().filter(x => x.label.toLowerCase() === inp.value.trim().toLowerCase()); if (m.length === 1) choose(m[0]); } });
+  /* while a button is being pressed the open list only turns invisible: if it went away at once the page would move under the mouse and the press would miss the button */
+  const fade = () => { ul.classList.add('gone'); addEventListener('pressdone', () => { if (ul.classList.contains('gone')) { ul.classList.remove('gone'); shut(); } }, { once: true }); };
+  inp.addEventListener('blur', () => { if (pressing && !ul.hidden) fade(); else shut(); if (!sel && inp.value) { const m = items().filter(x => x.label.toLowerCase() === inp.value.trim().toLowerCase()); if (m.length === 1) choose(m[0]); } });
   inp.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (ul.hidden) return open(true); if (list.length) { at = (at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length; draw(); } }
     else if (e.key === 'Enter') { e.preventDefault(); if (!ul.hidden && list[at]) choose(list[at]); }
