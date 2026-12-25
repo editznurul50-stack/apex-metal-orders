@@ -241,9 +241,9 @@ function stockWin() {
   all.forEach(x => { x.stock = stock = r3(stock + (x.in || 0) - (x.out || 0)); });
   const came = all.filter(x => x.in), sold = all.filter(x => x.out), dash = x => x || none;
   $('winTitle').textContent = `${p.code} - ${p.name}`; $('winTotal').hidden = true;
-  $('winInfo').innerHTML = [['Period', all.length ? `${dmy(all[0].date)} to ${dmy(all.at(-1).date)}` : '-'], ['Received', many(came.length, 'time')], ['Sales', many(sold.length, 'time')]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('') + (sold.length ? '<div class="tip">Press a Sales line to see its bill</div>' : '');
+  $('winInfo').innerHTML = [['Period', all.length ? `${dmy(all[0].date)} to ${dmy(all.at(-1).date)}` : '-'], ['Received', many(came.length, 'time')], ['Sales', many(sold.length, 'time')]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('') + (all.length ? '<div class="tip">Press a line to see its voucher or bill</div>' : '');
   $('winTiles').innerHTML = [['Opening Stock', p.opening, ''], ['Total Received', sum(came, x => x.in), 'in'], ['Total Sales', sum(sold, x => x.out), 'out'], ['Closing Stock', p.stock, 'now']].map(([t, n, c]) => `<div class="tile ${c}"><small>${t}</small><b>${num(n)}</b></div>`).join('');
-  $('winTable').innerHTML = table('win', [['Date', 'l', x => dash(dmy(x.date)), 'nw'], ['Details', 'l', x => `<small class="under">${dmy(x.date)}</small>${x.first ? '<b>Opening Stock</b>' : x.in ? `<b>Received</b><small class="what">Voucher No: ${esc(x.no)}</small>` : `<b>Sales</b><small class="what"><span class="goto">${esc(x.o.party)}</span><br>Marketer: ${esc(x.o.marketer)}<br>Order Date: ${dmy(x.o.date)}</small>`}`], ['Received', 'c', x => x.in ? q(x.in, 'g') : none], ['Sales', 'c', x => x.out ? q(x.out, 'a') : none], ['Closing Stock', 'c', x => q(x.stock, x.stock > 0 ? 't' : 'p')]], [{ id: 'first', first: true, stock: p.opening }, ...all], '', x => x.out && ['viewBill', x.o.id]);
+  $('winTable').innerHTML = table('win', [['Date', 'l', x => dash(dmy(x.date)), 'nw'], ['Details', 'l', x => `<small class="under">${dmy(x.date)}</small>${x.first ? '<b>Opening Stock</b>' : x.in ? `<b>Received</b><small class="what">Voucher No: <span class="goto">${esc(x.no)}</span></small>` : `<b>Sales</b><small class="what"><span class="goto">${esc(x.o.party)}</span><br>Marketer: ${esc(x.o.marketer)}<br>Order Date: ${dmy(x.o.date)}</small>`}`], ['Received', 'c', x => x.in ? q(x.in, 'g') : none], ['Sales', 'c', x => x.out ? q(x.out, 'a') : none], ['Closing Stock', 'c', x => q(x.stock, x.stock > 0 ? 't' : 'p')]], [{ id: 'first', first: true, stock: p.opening }, ...all], '', x => x.out ? ['viewBill', x.o.id] : x.in && ['viewSlip', x.id]);
   return true;
 }
 /* the bill of one sale: every product of that order, with what was sold of each. Only to look at */
@@ -263,12 +263,13 @@ function requisitionWin() {
   $('winTable').innerHTML = table('win', [['Code', 'l', p => `<span class="code">${esc(p.code)}</span>`, 'nw'], ['Product Name', 'l', p => `${esc(p.name)}<small class="under">Pending ${num(p.order)}<br>From Stock ${num(p.from)}</small>`], ['Pending Order', 'c', p => q(p.order, 'a')], ['From Stock', 'c', p => q(p.from, 'l')], ['Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], x.rows, '');
   $('winTotal').innerHTML = `<span>Pending Order: ${num(x.order)}</span><span>From Stock: ${num(x.from)}</span><span>Total Requisition: <b>${num(x.req)}</b></span>`; return true;
 }
-/* everything that was received under one voucher */
+/* everything that was received under one voucher. Opened from a product (slip) it is only to look at */
 function voucherWin() {
+  const slip = win.kind === 'slip';
   const [v] = vouchers(received().filter(r => r.key === win.key)); if (!v) return false;
   $('winTitle').textContent = `Voucher No: ${v.no}`; $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
   $('winInfo').innerHTML = [['Receive Date', dmy(v.date)], ['Products', num(v.all)]].map(([t, x]) => `<div><small>${t}</small><b>${esc(x)}</b></div>`).join('');
-  $('winTable').innerHTML = table('win', [['Code', 'l', x => `<span class="code">${esc(x.code)}</span>`, 'nw'], ['Product Name', 'l', x => esc(x.name)], ['Qty', 'c', x => q(x.qty, 't')], ['Action', 'c', x => `<div class="row">${btn('EDIT', 'editReceive', x.id)}${btn('X', 'delReceive', x.id, 'red')}</div>`]], v.rows, '');
+  $('winTable').innerHTML = table('win', [['Code', 'l', x => `<span class="code">${esc(x.code)}</span>`, 'nw'], ['Product Name', 'l', x => esc(x.name)], [slip ? 'Received' : 'Qty', 'c', x => q(x.qty, slip ? 'g' : 't')], ...(slip ? [] : [['Action', 'c', x => `<div class="row">${btn('EDIT', 'editReceive', x.id)}${btn('X', 'delReceive', x.id, 'red')}</div>`]])], v.rows, '', slip && (() => null));
   $('winTotal').innerHTML = `<span>Total Qty: <b>${num(v.qty)}</b></span>`; return true;
 }
 /* the window of one order stays open while its products are changed, and shows every change */
@@ -279,6 +280,7 @@ function drawWin() {
   if (win.kind === 'pending') return pendingWin() ? show() : shutWin();
   if (win.kind === 'stock') return stockWin() ? show() : shutWin();
   if (win.kind === 'bill') return billWin() ? show() : backWin();
+  if (win.kind === 'slip') return voucherWin() ? show() : backWin();
   if (win.kind === 'requisition') return requisitionWin() ? show() : shutWin();
   if (win.kind === 'receive') return voucherWin() ? show() : shutWin();
   const all = view().bills.get(win.key); if (!all) return shutWin(); $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
@@ -292,7 +294,11 @@ function drawWin() {
   show();
 }
 function shutWin() { win = null; if ($('win').open) $('win').close(); }
-/* a bill was opened from a product: closing it goes back to that product, to the same line */
+/* a bill or a voucher opened from a product: closing it goes back to that product, to the same line */
+function opened(kind, key, line) {
+  if (String(getSelection()).trim()) return;
+  win = { kind, key, y: 0, back: { kind: win.kind, key: win.key, n: limits.win, at: at.winTable, y: $('winTable').querySelector('.scroll').scrollTop } }; at.winTable = line; delete limits.win; drawWin();
+}
 function backWin() { const b = win?.back; if (!b) return shutWin(); limits.win = b.n; at.winTable = b.at; win = { kind: b.kind, key: b.key, y: b.y }; drawWin(); }
 
 /* ---------- drawing ---------- */
@@ -473,7 +479,7 @@ const act = {
     if (w) await Promise.race([new Promise(ok => { const m = new MessageChannel(); m.port1.onmessage = ok; w.postMessage('refresh', [m.port2]); }), new Promise(ok => setTimeout(ok, 10000))]);
     location.reload();
   },
-  close: shut, closeWin: backWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewStock(key) { if (String(getSelection()).trim()) return; win = { kind: 'stock', key, y: 0 }; at.winTable = ''; delete limits.win; drawWin(); }, viewBill(id) { const o = view().orders.find(x => x.id === id); if (!o || String(getSelection()).trim()) return; win = { kind: 'bill', key: o.bill, y: 0, back: { kind: win.kind, key: win.key, n: limits.win, at: at.winTable, y: $('winTable').querySelector('.scroll').scrollTop } }; at.winTable = id; delete limits.win; drawWin(); }, viewRq(key) { win = { kind: 'requisition', key }; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: 'receive', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
+  close: shut, closeWin: backWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewStock(key) { if (String(getSelection()).trim()) return; win = { kind: 'stock', key, y: 0 }; at.winTable = ''; delete limits.win; drawWin(); }, viewBill(id) { const o = view().orders.find(x => x.id === id); if (o) opened('bill', o.bill, id); }, viewSlip(id) { const r = DB.receives.get(id); if (r) opened('slip', voucherKey(r), id); }, viewRq(key) { win = { kind: 'requisition', key }; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: 'receive', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
   more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'rqParty' ? 40 : 200)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
