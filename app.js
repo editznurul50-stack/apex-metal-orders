@@ -32,9 +32,14 @@ const sb = supabase.createClient(APEX.url, APEX.key), TABLES = ['marketers', 'pa
 const DB = Object.fromEntries(TABLES.map(t => [t, new Map()]));
 let V = null, tab = 'order', inv = 'opening', repView = 'grouped', rqView = 'product', mas = 'products', user = null, backups = [], limits = {};
 const run = async q => { const { data, error } = await q; if (error) throw error; return data; };
+/* how many thousands of lines each list has, remembered from the last time */
+let sizes = {}; try { sizes = JSON.parse(keep.get('apex_sizes')) || {}; } catch {}
 async function pages(t) {
-  const out = [];
-  for (let a = 0; ; a += 1000) { const d = await run(sb.from('apex_' + t).select('*').order('created_at').order('id').range(a, a + 999)); out.push(...d); if (d.length < 1000) return out; }
+  const out = [], part = i => run(sb.from('apex_' + t).select('*').order('created_at').order('id').range(i * 1000, i * 1000 + 999));
+  for (let i = 0, ask = Math.min(sizes[t] || 1, 20); ; i += ask, ask = 1) {
+    const got = await Promise.all(Array.from({ length: ask }, (_, k) => part(i + k)));
+    for (const [k, d] of got.entries()) { out.push(...d); if (d.length < 1000) { if (sizes[t] !== i + k + 1) { sizes[t] = i + k + 1; keep.set('apex_sizes', JSON.stringify(sizes)); } return out; } }
+  }
 }
 let loaded = false;
 let arrived = 0; /* changes that came from another phone or computer */
@@ -389,7 +394,7 @@ const forms = {
     need(pr, 'Select a product.', 'fgProduct'); need(qty > 0, 'Enter the quantity.', 'fgQty'); need(d <= today(), 'The date is in the future.', 'fgDate');
     put('receives', await run(sb.from('apex_receives').insert({ receive_date: d, voucher_no: $('fgVoucher').value.trim(), product_id: pr.id, qty }).select())); combos.fgProduct.set(null); $('fgQty').value = ''; $('fgProduct').focus(); return 'Finish goods added';
   },
-  fLogin: async () => { fresh(); const { error } = await sb.auth.signInWithPassword({ email: $('liEmail').value.trim(), password: $('liPass').value }); if (error) throw new Error(/invalid/i.test(error.message) ? 'The email or password is not right.' : why(error)); $('liPass').value = ''; },
+  fLogin: async () => { const b = $('fLogin').querySelector('.btn'); b.textContent = 'SIGNING IN...'; fresh(); const { error } = await sb.auth.signInWithPassword({ email: $('liEmail').value.trim(), password: $('liPass').value }).finally(() => { b.textContent = 'SIGN IN'; }); if (error) throw new Error(/invalid/i.test(error.message) ? 'The email or password is not right.' : why(error)); $('liPass').value = ''; },
   fSetup: async () => {
     need($('suPass').value === $('suPass2').value, 'The two passwords are not the same.', 'suPass2'); const email = $('suEmail').value.trim(), password = $('suPass').value;
     const r = await fetch(APEX.url + '/functions/v1/apex-setup', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: APEX.key }, body: JSON.stringify({ code: $('suCode').value, email, password }) }), j = await r.json().catch(() => ({}));
@@ -407,7 +412,12 @@ const sure = (title, text, ok, f) => dialog(title, `<p class="muted">${text}</p>
 const order = id => view().orders.find(o => o.id === id);
 
 const act = {
-  update: () => location.reload(), close: shut, closeWin: shutWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
+  async update() { /* the files kept on this device are renewed first, then the page opens again */
+    const w = navigator.serviceWorker?.controller; $('update').disabled = true;
+    if (w) await Promise.race([new Promise(ok => { const m = new MessageChannel(); m.port1.onmessage = ok; w.postMessage('refresh', [m.port2]); }), new Promise(ok => setTimeout(ok, 10000))]);
+    location.reload();
+  },
+  close: shut, closeWin: shutWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
   more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'receive' || k === 'rqParty' ? 40 : 200)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
@@ -731,31 +741,41 @@ async function newer() {
   const mine = document.querySelector('script[src^="app.js?"]')?.getAttribute('src'); if (!mine || !$('update').hidden) return;
   try { const r = await fetch('./?t=' + Date.now(), { cache: 'no-store' }), t = await r.text(); if (r.ok && t.includes('src="app.js?') && !t.includes('"' + mine + '"')) $('update').hidden = false; } catch {}
 }
+/* the app's own files are kept on this device, so it opens at once (sw.js) */
+if ('serviceWorker' in navigator && !window.APEX_ONE_FILE) {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));
+  /* a newer version has arrived: on an empty sign-in page it opens by itself, otherwise the yellow button shows */
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data !== 'newer') return; if (!$('login').hidden && !$('liEmail').value && !$('liPass').value && !document.documentElement.classList.contains('opening') && !sessionStorage.getItem('apex_new')) { sessionStorage.setItem('apex_new', '1'); location.reload(); } else newer(); });
+}
 setInterval(newer, 120000); document.addEventListener('visibilitychange', () => document.hidden || newer());
 
 /* ---------- automatic sign out when nobody is working ---------- */
-const IDLE = 30, SEEN = 'apex_seen'; let seenAt = 0, notice = '';
+const IDLE = window.APEX_IDLE || 30, SEEN = 'apex_seen', LATE = `You were signed out for safety after ${IDLE} minutes without work. Please sign in again.`; let seenAt = 0, notice = window.apexLate ? LATE : '';
 const seen = () => Math.max(seenAt, Number(keep.get(SEEN)) || 0), stale = () => seen() > 0 && Date.now() - seen() >= IDLE * 60000;
 const fresh = () => { seenAt = Date.now(); keep.set(SEEN, seenAt); };
-async function tired() { notice = `You were signed out for safety after ${IDLE} minutes without work. Please sign in again.`; leave(); try { await sb.auth.signOut({ scope: 'local' }); } catch {} }
+async function tired() { notice = LATE; leave(); try { await sb.auth.signOut({ scope: 'local' }); } catch {} }
 function working() { if (!user) return; if (stale()) return void tired(); if (Date.now() - seenAt > 3000) { const warned = Date.now() - seen() > (IDLE - 1) * 60000; fresh(); if (warned) $('toast').hidden = true; } }
 function resting() { if (!user) return; if (stale()) return void tired(); const left = Math.ceil((IDLE * 60000 - (Date.now() - seen())) / 1000); if (left <= 60) toast(`No work for a while. Signing out in ${left} seconds. Move the mouse or touch the screen to stay.`, true); }
 ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove', 'input'].forEach(t => addEventListener(t, working, { passive: true, capture: true }));
 setInterval(resting, 5000); document.addEventListener('visibilitychange', () => document.hidden || resting()); addEventListener('pageshow', resting);
 
 /* ---------- sign in and live updates ---------- */
-let channel = null;
+let channel = null, refused = false, joined = false, joinTimer = 0;
 /* after every new connection the lists are read again, so what was changed elsewhere in the meantime is shown too */
-function linked(s) { const on = s === 'SUBSCRIBED'; document.documentElement.dataset.live = on ? 'on' : navigator.onLine ? '' : 'off'; if (on && user) loadAll().catch(() => {}); }
+function linked(s) { const on = s === 'SUBSCRIBED'; document.documentElement.dataset.live = on ? 'on' : navigator.onLine ? '' : 'off'; if (!on || !user) return; clearTimeout(joinTimer); joinTimer = setTimeout(() => { if (user) loadAll().catch(() => {}); }, joined ? 0 : 2500); joined = true; } /* right after sign-in the lists are only seconds old, so the screen comes first */
 async function enter(u) {
-  if (user?.id === u.id) return; if (stale()) return void tired(); user = u; fresh(); notice = '';
+  if (refused || user?.id === u.id) return; if (stale()) return void tired(); user = u; fresh(); notice = '';
   try {
-    if (!await run(sb.rpc('apex_is_member'))) { notice = 'This account may not use this system.'; leave(); return void await sb.auth.signOut({ scope: 'local' }); }
-    $('login').hidden = true; $('app').hidden = false; await loadAll(); bringCart(); showKeys(); nightly();
+    /* the app shows at once; the database itself gives nothing to an account that may not use the system */
+    $('login').hidden = true; $('app').hidden = false; $('loadStatus').textContent = 'Loading...'; joined = false;
+    const lists = loadAll(); lists.catch(() => {}); const member = await run(sb.rpc('apex_is_member')); if (user?.id !== u.id) return;
+    if (!member) { notice = 'This account may not use this system.'; refused = true; leave(); try { await sb.auth.signOut({ scope: 'local' }); } finally { setTimeout(() => { refused = false; }, 0); } return; }
+    await lists; if (user?.id !== u.id) return; bringCart(); showKeys(); nightly();
     sb.auth.getUser().then(({ data }) => { if (user && data?.user?.id === user.id) { user = data.user; showKeys(); } }, () => {}); /* shortcuts changed on another computer */
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { arrived++; if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe(linked);
-  } catch (e) { user = null; $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
+  } catch (e) { user = null; document.documentElement.classList.remove('opening'); $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
-function leave() { closeMenu(); user = null; loaded = false; cart = []; cartHtml = ''; $('oCart').innerHTML = ''; ['oMarketer', 'oParty', 'oProduct'].forEach(i => combos[i].set(null)); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
+function leave() { document.documentElement.classList.remove('opening'); closeMenu(); user = null; loaded = false; cart = []; cartHtml = ''; $('oCart').innerHTML = ''; ['oMarketer', 'oParty', 'oProduct'].forEach(i => combos[i].set(null)); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
 sb.auth.onAuthStateChange((_, s) => setTimeout(() => s?.user ? enter(s.user) : leave(), 0));
+window.apexReady = true; if (window.apexEarly) $('fLogin').requestSubmit();
 }

@@ -9,21 +9,26 @@
 <meta name="theme-color" content="#004d4d">
 <title>APEX Metal Industries</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app.css?v=38d8f8e28a">
+<link rel="preconnect" href="https://kkdvbwsoqkfrgbwdxeyg.supabase.co" crossorigin>
+<link rel="stylesheet" href="app.css?v=c7dfc8e65f">
 <link rel="stylesheet" href="phone.css?v=594cd7a200">
+<meta name="files" content="08bcff1831">
+<script src="config.js?v=043fe64b68"></script>
+<script src="start.js?v=260518ca73"></script>
 </head>
 <body>
-<div id="login" class="login" hidden>
+<div id="login" class="login">
   <div class="card loginbox">
     <div class="brand"><h1><img class="mark" src="logo-teal.svg" alt="APEX METAL INDUSTRIES" width="299" height="70"></h1><p>Order, Delivery &amp; Inventory System</p></div>
-    <form id="fLogin">
+    <p class="openmsg" role="status">Opening...</p>
+    <form id="fLogin" method="dialog">
       <label>Email<input id="liEmail" class="in" type="email" autocomplete="username" required></label>
       <label>Password<input id="liPass" class="in" type="password" autocomplete="current-password" required></label>
       <p class="err" role="alert"></p>
       <button class="btn wide">SIGN IN</button>
       <button type="button" class="linkbtn" data-act="toSetup">First time here, or forgot your password?</button>
     </form>
-    <form id="fSetup" hidden>
+    <form id="fSetup" method="dialog" hidden>
       <p class="muted">Enter your one-time access code and choose a password.</p>
       <label>Access code<input id="suCode" class="in" autocomplete="off" autocapitalize="characters" required></label>
       <label>Email<input id="suEmail" class="in" type="email" autocomplete="username" required></label>
@@ -151,12 +156,11 @@
 <input type="file" id="files" accept=".json,.txt,.xlsx" multiple hidden>
 <input type="file" id="fileOpening" accept=".xlsx" hidden>
 <input type="file" id="fileMaster" accept=".xlsx" hidden>
-<script src="config.js?v=043fe64b68"></script>
 <script src="vendor/supabase.js?v=41d8bb734a"></script>
 <script src="reports.js?v=6a186cbcb7"></script>
 <script src="oldapp.js?v=582011c7ab"></script>
 <script src="master.js?v=0868b72ae8"></script>
 <script src="phone.js?v=9fa5d22a13"></script>
-<script src="app.js?v=259b0ac675"></script>
+<script src="app.js?v=6ed9a40092"></script>
 </body>
 </html>
