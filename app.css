@@ -150,3 +150,6 @@ dialog.win[open]{display:flex;flex-direction:column}.win>*{flex:none}#winTable{f
 @media(max-width:600px){#hisTable :is(th,td){padding:9px 7px;font-size:13px}#hisTable .btn{padding:0 11px}#hisTable .q{padding:3px 9px;font-size:12px}#hisTable :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)){display:none}
 #winTable[data-kind=history] :is(th,td){display:table-cell}#winTable[data-kind=history] :is(th,td):is(:nth-child(1),:nth-child(4),:nth-child(5),:nth-child(7)){display:none}}
 @media(max-width:600px){.wininfo .states{display:none}.win .tiles{gap:8px}.win .tile{padding:6px 11px}.win .tile small{font-size:12px}.win .tile b{font-size:18px}}
+/* the whole order is deleted from the list */
+#oeTable td .row{flex-wrap:nowrap;justify-content:center;gap:6px}.dellist{margin:6px 0 12px;padding-left:20px;max-height:32vh;overflow:auto;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+@media(max-width:600px){#oeTable td .row{flex-direction:column;align-items:stretch}}

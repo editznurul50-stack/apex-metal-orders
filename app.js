@@ -233,7 +233,7 @@ const draw = {
     const r = rowsOf.orders();
     const g = orderBills();
     $('oeCount').textContent = `${many(g.length, 'Order')}, ${many(r.length, 'Product')}`;
-    $('oeTable').innerHTML = table('orders', [['Date', 'l', b => dmy(b.date), 'nw'], ['Party Name', 'l', who1], ['Marketer', 'l', b => esc(b.marketer)], ['Products', 'c', b => q2(items(b))], ['Order Qty', 'c', b => q(b.pend, 'p')], ['Total Value', 'r', b => `<b>${money(b.value)}</b>`], ['Action', 'c', b => btn('VIEW', 'viewOrder', b.key)]], g, 'No pending orders here.');
+    $('oeTable').innerHTML = table('orders', [['Date', 'l', b => dmy(b.date), 'nw'], ['Party Name', 'l', who1], ['Marketer', 'l', b => esc(b.marketer)], ['Products', 'c', b => q2(items(b))], ['Order Qty', 'c', b => q(b.pend, 'p')], ['Total Value', 'r', b => `<b>${money(b.value)}</b>`], ['Action', 'c', b => `<div class="row">${btn('VIEW', 'viewOrder', b.key)}${btn('DELETE', 'delBill', b.key, 'red')}</div>`]], g, 'No pending orders here.');
     $('oeTotal').innerHTML = `<span>Total Order Qty: ${num(sum(r, o => o.pend))}</span><span>Total Value: <b>${money(val(r))}</b></span>`;
     $('oeParty').innerHTML = '<br>' + table('oeParty', [['Marketer', 'l', g => esc(g.marketer)], ['Party Name', 'l', g => esc(g.party)], ['Items', 'c', g => g.rows.length], ['Order Qty', 'c', g => q(g.qty, 't')], ['Total Value', 'r', g => `<b>${money(g.value)}</b>`]], groups(r), 'No data.');
     orderInfo();
@@ -376,6 +376,18 @@ const act = {
     const o = order(id);
     dialog('Edit Order', `<div class="info">${esc(o.party)} | ${esc(o.code)} - ${esc(o.name)}<br>Order ${num(o.qty)} | Delivered ${num(o.del)} | Pending ${num(o.pend)}</div><div class="g2">${field('eQty', 'Order Qty', o.qty, numeric)}${field('eDate', 'Order Date', o.date, 'type="date" required')}${field('ePrice', 'Price', o.price, numeric)}${field('eDisc', 'Discount %', o.disc, numeric + ' max="100"')}</div><label>Order Note / Offer<textarea id="eNote" class="in" rows="2" maxlength="2000">${esc(o.note)}</textarea></label>`,
       { save: async () => { need(nq('eQty') > 0, 'Enter the quantity.', 'eQty'); put('orders', await run(sb.from('apex_orders').update({ qty: nq('eQty'), order_date: $('eDate').value, price: nq('ePrice'), discount_pct: nq('eDisc') || 0, note: $('eNote').value.trim() }).eq('id', id).select())); return 'Order changed'; } });
+  },
+  /* the whole order at once, also the products that a search or filter hides. What was delivered stays, because the stock counts on it */
+  delBill(key) {
+    const all = view().bills.get(key); if (!all) return; const b = bills(all)[0], gone = all.filter(o => !o.ds.length), kept = all.filter(o => o.ds.length), ids = gone.map(o => o.id);
+    const head = `<div class="info">${esc(b.party)}<br>Order Date ${dmy(b.date)} | Marketer ${esc(b.marketer)}</div>`, list = (rows, more) => `<ul class="dellist">${rows.map(o => `<li><b>${esc(o.code)}</b> - ${esc(o.name)}, ${more(o)}</li>`).join('')}</ul>`;
+    const stays = kept.length ? `<p class="muted"><b>${kept.length === 1 ? '1 product stays, because it has' : num(kept.length) + ' products stay, because they have'} deliveries:</b></p>${list(kept, o => `${num(o.del)} of ${num(o.qty)} pcs delivered`)}` : '';
+    if (!gone.length) return dialog('This order has deliveries', head + stays + '<p class="muted">It cannot be deleted. To stop the rest of a product, press VIEW, then EDIT, and set its order quantity to what was delivered.</p>');
+    dialog(kept.length ? 'Delete the products not delivered?' : 'Delete this whole order?', `${head}<p class="muted"><b>${gone.length === 1 ? '1 product' : `All ${num(gone.length)} products`}${kept.length ? ' without a delivery' : ''} will be deleted:</b></p>${list(gone, o => num(o.qty) + ' pcs')}${stays}`, { ok: 'DELETE', danger: true, save: async () => {
+      const { error } = await sb.from('apex_orders').delete().in('id', ids);
+      if (error) throw error.code === '23503' ? new Error('A delivery was just added to this order, so nothing was deleted. Close this and try again.') : error;
+      ids.forEach(id => drop('orders', id)); return kept.length ? `${many(ids.length, 'product')} deleted from the order` : 'Order deleted';
+    } });
   },
   delOrder(id) {
     const o = order(id); if (o.del > 0) return dialog('This product has deliveries', `<p class="muted">${num(o.del)} pcs of it are already delivered, so it cannot be deleted. To stop the rest, press EDIT and set the order quantity to ${num(o.del)}.</p>`);
