@@ -476,12 +476,12 @@ const act = {
   },
   shortcuts() {
     keysNow = myKeys(); asking = '';
-    dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY, then press the keys you want on the keyboard, for example Alt + O. They work on every page.</p><div id="keyList" class="keylist"></div>', { save: async () => {
+    dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY. Then hold <b>Alt</b> and press 1, 2 or 3 letters one after another, for example <b>Alt + PW</b> for Party Wise. Let go of Alt to finish. Keys like F2 work too.</p><div id="keyList" class="keylist"></div>', { save: async () => {
       if (asking) throw new Error('Press the keys first, or press Esc.'); const { data, error } = await sb.auth.updateUser({ data: { apex_shortcuts: { ...keysNow } } }); if (error) throw error; user = data.user; showKeys(); return 'Shortcuts saved';
     } }); drawKeys();
   },
-  setKey(id) { asking = asking === id ? '' : id; $('dlg').querySelector('.err').textContent = ''; drawKeys(); $$('.keyset').find(b => b.dataset.id === id).focus({ preventScroll: true }); },
-  dropKey(id) { delete keysNow[id]; asking = ''; $('dlg').querySelector('.err').textContent = ''; drawKeys(); },
+  setKey(id) { asking = asking === id ? '' : id; heard = ''; wrong = false; $('dlg').querySelector('.err').textContent = ''; drawKeys(); $$('.keyset').find(b => b.dataset.id === id).focus({ preventScroll: true }); },
+  dropKey(id) { delete keysNow[id]; asking = heard = ''; $('dlg').querySelector('.err').textContent = ''; drawKeys(); },
   account() { dialog('Account', `<p class="muted">Signed in as ${esc(user.email)}</p><p class="muted">For safety, you are signed out after ${IDLE} minutes without work.</p>${field('aOld', 'Current password', '', 'type="password" autocomplete="current-password" required')}${field('aNew', 'New password (10 characters or more)', '', 'type="password" autocomplete="new-password" minlength="10" maxlength="72" required')}<button type="button" class="btn white wide mt keysin" data-act="shortcuts">KEYBOARD SHORTCUTS</button><button type="button" class="btn dark wide mt" data-act="signOut">SIGN OUT</button>`, { ok: 'CHANGE PASSWORD', save: async () => { const a = await sb.auth.signInWithPassword({ email: user.email, password: $('aOld').value }); if (a.error) throw new Error('The current password is not right.'); const { error } = await sb.auth.updateUser({ password: $('aNew').value, current_password: $('aOld').value }); if (error) throw error; return 'Password changed'; } }); },
   async signOut() { shut(); notice = ''; await sb.auth.signOut({ scope: 'local' }); },
   async backupNow() { try { const id = await run(sb.rpc('apex_backup_now')); await download(id); toast('Backup saved on the server and downloaded'); if (tab === 'backup') draw.backup(); } catch (e) { toast(why(e), true); } },
@@ -627,34 +627,53 @@ const JOBS = [
   ['Reports', [['grouped', 'Pending: Marketer Wise Party Wise', '[data-rv=grouped]'], ['summary', 'Pending: All Market Summary', '[data-rv=summary]'], ['history', 'Order History', '[data-tab=history]'], ['stock', 'Stock Report', '[data-inv=stock]'], ['movement', 'Product Report', '[data-inv=movement]'], ['rqProduct', 'Product Wise Requisition', '[data-rq=product]'], ['rqParty', 'Party Wise Requisition', '[data-rq=party]']]],
   ['Lists', [['products', 'Master Data: Products', '[data-mas=products]'], ['parties', 'Master Data: Parties', '[data-mas=parties]'], ['marketers', 'Master Data: Marketers', '[data-mas=marketers]'], ['opening', 'Opening Stock', '[data-inv=opening]'], ['backup', 'Backup', '[data-tab=backup]']]]
 ], ALLJOBS = JOBS.flatMap(g => g[1]);
-const ISKEY = /^((Ctrl|Alt|Shift)\+)*(Key[A-Z]|Digit\d|F\d{1,2})$/, keyName = k => k.replace(/Key|Digit/, '').replaceAll('+', ' + ');
+/* one to three letters or numbers with Alt or Ctrl held (Alt+KeyP+KeyW is written "Alt + PW"), or one of F1 to F12 */
+const ISKEY = /^((Ctrl|Alt|Shift)\+)*(F\d{1,2}|(Key[A-Z]|Digit\d)(\+(Key[A-Z]|Digit\d)){0,2})$/, held = k => k.match(/^((Ctrl|Alt|Shift)\+)*/)[0], letters = k => k.slice(held(k).length).split('+');
+const keyName = k => held(k).replaceAll('+', ' + ') + letters(k).map(x => x.replace(/Key|Digit/, '')).join('');
 const myKeys = () => { const m = user?.user_metadata?.apex_shortcuts; return Object.fromEntries(ALLJOBS.map(([id]) => [id, m?.[id]]).filter(([, k]) => typeof k === 'string' && ISKEY.test(k))); };
-const pressed = e => (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + e.code;
-let keysNow = {}, asking = '';
+const holding = e => (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : ''), added = (k, e) => k && held(k) === holding(e) ? k + '+' + e.code : holding(e) + e.code;
+let keysNow = {}, asking = '', heard = '', typed = '', typedTimer = 0, wrong = false; /* after wrong keys the rest is not read until Alt or Ctrl is let go */
 /* why these keys cannot be used, or '' */
-function badKey(e) {
-  const k = pressed(e), n = keyName(k); if (e.metaKey || !ISKEY.test(k)) return 'Use a letter, a number or F1 to F12, for example Alt + O.';
-  if (!/^F\d/.test(e.code) && !e.ctrlKey && !e.altKey) return `${n} is needed for typing. Hold Alt or Ctrl with it, for example Alt + ${keyName(e.code)}.`;
-  if (e.ctrlKey && !e.altKey && /^Key[NTW]$|^Digit/.test(e.code) || /^F(5|11|12)$/.test(e.code) || e.code === 'KeyR' && e.ctrlKey && !e.altKey || e.code === 'F4' && (e.altKey || e.ctrlKey)) return `${n} belongs to the browser. Choose other keys.`;
-  if (e.ctrlKey && !e.altKey && !e.shiftKey && /^Key[ACVXYZ]$/.test(e.code)) return `${n} is needed for copy, paste and undo. Choose other keys.`;
-  const other = ALLJOBS.find(([id]) => id !== asking && keysNow[id] === k); return other ? `${n} is already used for "${other[1]}". Choose other keys, or remove it there first.` : '';
+function badKey(k) {
+  const h = held(k), l = letters(k), ctrl = h.includes('Ctrl') && !h.includes('Alt'), one = x => keyName(h + x); if (!ISKEY.test(k)) return 'Use letters, numbers or F1 to F12, for example Alt + PW.';
+  if (!/^F\d/.test(l[0]) && !/Ctrl|Alt/.test(h)) return `${keyName(k)} is needed for typing. Hold Alt with it, for example Alt + ${keyName(l[0])}.`;
+  const taken = l.find((x, i) => ctrl && (/^Key[NTW]$|^Digit/.test(x) || !i && x === 'KeyR') || /^F(5|11|12)$/.test(x) || x === 'F4' && /Ctrl|Alt/.test(h)); if (taken) return `${one(taken)} belongs to the browser. ${ctrl ? 'Use Alt, or other letters.' : 'Choose other keys.'}`;
+  return h === 'Ctrl+' && /^Key[ACVXYZ]$/.test(l[0]) ? `${one(l[0])} is needed for copy, paste and undo. Use Alt, or start with another letter.` : '';
 }
+/* the keys pressed after SET KEY are taken when Alt or Ctrl is let go */
+function takeKey() {
+  const k = heard, id = asking, err = $('dlg').querySelector('.err'), other = ALLJOBS.find(([x]) => x !== id && keysNow[x] === k); heard = '';
+  if (other) { err.textContent = `${keyName(k)} is already used for "${other[1]}". Choose other keys, or remove it there first.`; return drawKeys(); }
+  keysNow[id] = k; asking = ''; err.textContent = ''; drawKeys(); $$('.keyset').find(b => b.dataset.id === id).focus({ preventScroll: true });
+}
+const listening = () => asking && $('dlg').open && $('keyList');
+function runJob(k) { const m = myKeys(), job = ALLJOBS.find(([id]) => m[id] === k); typed = ''; clearTimeout(typedTimer); if (!job) return; shutWin(); document.querySelector('#head ' + job[2]).click(); job[3]?.(); }
 function drawKeys() { const y = $('keyList').scrollTop; $('keyList').innerHTML = JOBS.map(([t, l]) => `<h3>${t}</h3>${l.map(([id, name]) => `<div class="keyrow"><span>${name}</span><button type="button" class="btn xs keyset ${asking === id ? 'ask' : keysNow[id] ? '' : 'white'}" data-act="setKey" data-id="${id}" aria-label="Keys for ${name}">${asking === id ? 'PRESS KEYS...' : keysNow[id] ? keyName(keysNow[id]) : 'SET KEY'}</button>${keysNow[id] ? `<button type="button" class="btn xs red" data-act="dropKey" data-id="${id}" aria-label="Remove the keys of ${name}">X</button>` : '<i></i>'}</div>`).join('')}`).join(''); $('keyList').scrollTop = y; }
 /* the chosen keys are written beside the names in the menus */
 function showKeys() { const m = myKeys(); $$('.menu button kbd').forEach(x => x.remove()); ALLJOBS.forEach(([id, name, sel, then]) => { const b = document.querySelector('#head ' + sel); if (!b || (then && b.dataset.mas)) return; b.title = m[id] ? 'Shortcut: ' + keyName(m[id]) : ''; if (m[id] && b.closest('.menu')) { const k = document.createElement('kbd'); k.textContent = keyName(m[id]); b.append(k); } }); }
 addEventListener('keydown', e => {
-  if (!user || !loaded || e.isComposing && !e.altKey && !e.ctrlKey) return;
-  if (asking && $('dlg').open && $('keyList')) {
-    e.preventDefault(); e.stopPropagation(); const err = $('dlg').querySelector('.err'); if (/^(Control|Alt|Shift|Meta|OS)/.test(e.code) || e.repeat) return;
-    if (e.key === 'Escape') { asking = ''; err.textContent = ''; return drawKeys(); }
-    err.textContent = badKey(e); if (err.textContent) return; keysNow[asking] = pressed(e); const id = asking; asking = ''; drawKeys(); return $$('.keyset').find(b => b.dataset.id === id).focus({ preventScroll: true });
+  if (!user || !loaded || e.isComposing && !e.altKey && !e.ctrlKey) return; const only = /^(Control|Alt|Shift|Meta|OS)/.test(e.code) || !e.code;
+  if (listening()) {
+    e.preventDefault(); e.stopPropagation(); if (e.repeat) return; const err = $('dlg').querySelector('.err'), show = t => { document.querySelector('.keyset.ask').textContent = t; };
+    if (e.key === 'Escape') { asking = heard = ''; wrong = false; err.textContent = ''; return drawKeys(); }
+    if (wrong) return; if (only) { if (!heard && holding(e)) show(holding(e).replaceAll('+', ' + ') + '...'); return; }
+    heard = added(heard, e); err.textContent = e.metaKey ? 'Use Alt or Ctrl.' : badKey(heard); if (err.textContent) { heard = ''; wrong = !!(e.ctrlKey || e.altKey); return show('PRESS KEYS...'); }
+    if (/^F\d/.test(e.code) || letters(heard).length === 3) return takeKey(); return show(keyName(heard) + '...');
   }
-  if (!e.altKey && !e.ctrlKey && !/^F\d/.test(e.code)) return; const k = pressed(e), m = myKeys(), job = ALLJOBS.find(([id]) => m[id] === k); if (!job) return;
+  if (only || !e.altKey && !e.ctrlKey && !/^F\d/.test(e.code)) return;
+  const all = Object.values(myKeys()), longer = k => all.some(x => x.startsWith(k + '+')), fits = k => all.includes(k) || longer(k); if (e.repeat && typed.endsWith(e.code)) return e.preventDefault();
+  const k = [added(typed, e), holding(e) + e.code].find(fits); if (!k) { typed = ''; return; }
   e.preventDefault(); e.stopPropagation(); if (e.repeat) return;
-  if ($('dlg').open) return toast('Save or close the open window first.', true); /* nothing half written may be lost */
-  shutWin(); document.querySelector('#head ' + job[2]).click(); job[3]?.();
+  if ($('dlg').open) { typed = ''; return toast('Save or close the open window first.', true); } /* nothing half written may be lost */
+  if (!longer(k)) return runJob(k); typed = k; clearTimeout(typedTimer); /* Alt + P waits, because Alt + PW may be coming */
 }, true);
-$('dlg').addEventListener('close', () => { asking = ''; });
+addEventListener('keyup', e => {
+  if (!/^(Control|Alt)/.test(e.code) || e.altKey || e.ctrlKey) return;
+  if (listening()) { e.preventDefault(); wrong = false; if (heard) takeKey(); else drawKeys(); return; }
+  if (!typed) return; e.preventDefault(); if (Object.values(myKeys()).includes(typed)) return runJob(typed); clearTimeout(typedTimer); typedTimer = setTimeout(() => { typed = ''; }, 1200); /* Alt may be let go between two letters */
+}, true);
+addEventListener('blur', () => { typed = ''; wrong = false; if (heard) { heard = ''; if (listening()) drawKeys(); } });
+$('dlg').addEventListener('close', () => { asking = heard = ''; });
 addEventListener('resize', () => closeMenu()); $('tabs').addEventListener('scroll', () => { if (menuOf) { const r = menuOf.getBoundingClientRect(), m = $('menu-' + menuOf.dataset.menu), h = $('head').getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; } }, { passive: true });
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
