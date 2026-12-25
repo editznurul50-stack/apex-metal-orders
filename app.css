@@ -137,11 +137,14 @@ dialog.win[open]{display:flex;flex-direction:column}.win>*{flex:none}#winTable{f
 @media(prefers-reduced-motion:reduce){dialog.win{animation:none}}
 @media(max-width:600px){dialog.win{padding:16px}.wininfo{gap:8px 22px;padding:10px 12px}
 :is(#oeTable,#dlTable,#winTable) :is(th,td){padding:9px 7px;font-size:13px}:is(#oeTable,#dlTable,#winTable) .btn{padding:0 11px}:is(#oeTable,#dlTable,#winTable) .q{padding:3px 9px;font-size:13px}
-#oeTable :is(th,td):is(:nth-child(1),:nth-child(3),:nth-child(4)),#dlTable :is(th,td):is(:nth-child(1),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(8),:nth-child(9)){display:none}
+#oeTable :is(th,td):is(:nth-child(1),:nth-child(3),:nth-child(4)){display:none}
 #winTable :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(6),:nth-child(7)),#winTable[data-kind=order] :is(th,td):is(:nth-child(8),:nth-child(9)){display:none}.win .total span:nth-child(4){margin-left:0}}
 .lines span{display:block}
-/* on a laptop the marketer of a delivery stands under the party and the last delivery date is in the window, so names have room */
-@media(min-width:601px) and (max-width:1560px){#dlTable .lines{display:block;margin-top:2px;font-size:13px;color:var(--mute)}#dlTable .lines span:not(:nth-child(2)),#dlTable :is(th,td):is(:nth-child(3),:nth-child(8)){display:none}#dlTable :is(th,td){padding-left:9px;padding-right:9px}}
+/* completed and pending delivery: the marketer is the headline, as in the pending report. On a laptop the last delivery date is in the window, so names have room */
+.split.one{grid-template-columns:minmax(0,1fr)}#dlTable .empty{margin-top:8px}@media(min-width:601px){#dlTable .seller th:first-child{width:30%}#dlTable .seller :is(th,td):not(:first-child){padding-left:6px;padding-right:6px}}
+@media(min-width:601px) and (max-width:1560px){#dlTable[data-kind=pending] :is(th,td):nth-child(7){display:none}}
+@media(min-width:601px) and (max-width:760px){#dlTable :is(th,td):nth-child(3){display:none}}
+@media(max-width:600px){#dlTable[data-kind=pending] :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(7)),#dlTable[data-kind=completed] :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(6)){display:none}#dlTable .seller :is(th,td):first-child{padding-left:14px}}
 @media(max-width:600px){#winTable :is(th,td){padding:8px 5px}#winTable td .row{gap:4px}#winTable .btn{padding:0 10px}}
 /* order history, party by party */
 .tiles.gap{margin:14px 0 12px}.tiles.gap:empty{display:none}.states{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}.win .tile{padding:9px 14px}.win .tile b{font-size:21px}
