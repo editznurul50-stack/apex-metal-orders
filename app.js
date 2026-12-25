@@ -158,14 +158,14 @@ const rowsOf = {
     return view().products.filter(p => has($('rqSearch').value, p.code, p.name)).map(p => { const t = ord.get(p.id) || 0; return { ...p, order: t, req: r3(Math.max(0, t - p.stock)) }; }).filter(p => $('rqMode').value === 'all' || p.req > 0);
   },
   /* the same shortage, party by party: the stock goes to the oldest pending order first, so both views add up to the same number */
-  partyRequisition() {
-    const left = new Map(), g = new Map(), s = $('rqSearch').value, all = $('rqMode').value === 'all';
+  partyRequisition(s = $('rqSearch').value) {
+    const left = new Map(), g = new Map(), all = $('rqMode').value === 'all';
     rqOrders().sort((x, y) => x.date.localeCompare(y.date) || x.i - y.i).forEach(o => {
       const have = left.get(o.product_id) ?? (view().prods.get(o.product_id)?.stock || 0), from = Math.max(0, Math.min(o.pend, have)); left.set(o.product_id, r3(have - from));
-      const p = g.get(o.party_id) || g.set(o.party_id, { marketer: o.marketer, party: o.party, items: new Map() }).get(o.party_id), x = p.items.get(o.product_id) || p.items.set(o.product_id, { code: o.code, name: o.name, order: 0, from: 0, req: 0 }).get(o.product_id);
-      x.order = r3(x.order + o.pend); x.from = r3(x.from + from); x.req = r3(x.order - x.from);
+      const p = g.get(o.party_id) || g.set(o.party_id, { id: o.party_id, marketer_id: o.marketer_id, marketer: o.marketer, party: o.party, items: new Map(), short: [] }).get(o.party_id), x = p.items.get(o.product_id) || p.items.set(o.product_id, { code: o.code, name: o.name, order: 0, from: 0, req: 0 }).get(o.product_id);
+      x.order = r3(x.order + o.pend); x.from = r3(x.from + from); x.req = r3(x.order - x.from); if (o.pend > from) p.short.push(o);
     });
-    return [...g.values()].map(p => { const rows = [...p.items.values()].filter(x => (all || x.req > 0) && has(s, p.party, p.marketer, x.code, x.name)).sort((x, y) => byCode(x.code, y.code)); return { ...p, rows, order: sum(rows, x => x.order), from: sum(rows, x => x.from), req: sum(rows, x => x.req) }; }).filter(p => p.rows.length).sort((x, y) => natural(x.marketer, y.marketer) || natural(x.party, y.party));
+    return [...g.values()].map(p => { const every = [...p.items.values()].filter(x => all || x.req > 0), rows = every.filter(x => has(s, p.party, p.marketer, x.code, x.name)).sort((x, y) => byCode(x.code, y.code)); return { ...p, rows, all: every.length, order: sum(rows, x => x.order), from: sum(rows, x => x.from), req: sum(rows, x => x.req) }; }).filter(p => p.rows.length).sort((x, y) => natural(x.marketer, y.marketer) || natural(x.party, y.party));
   },
   movement() {
     const [a, b] = period(), end = b || '9999', monthly = $('pmBy').value === 'month', chosen = combos.pmProduct.get(), one = chosen && view().prods.get(chosen.id);
@@ -226,6 +226,15 @@ function pendingWin() {
   $('winTable').innerHTML = table('win', [['Date', 'l', o => dmy(o.date), 'nw'], ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'], ['Name', 'l', o => `${esc(o.name)}${note(o)}<small class="under">${dmy(o.date)}<br>Price ${num(o.price)}<br>Disc ${num(o.disc)}%<br>After Disc ${money(o.after)}</small>`], ['Order Qty', 'c', o => q(o.pend, 'p')], ['Price', 'c', o => num(o.price)], ['Disc %', 'c', o => num(o.disc) + '%'], ['After Disc', 'c', o => money(o.after)], ['Total', 'r', o => `<b>${money(o.value)}</b>`]], g.rows, '');
   $('winTotal').innerHTML = `<span>Pending Qty: ${num(g.qty)}</span><span>Total Value: <b>${money(g.value)}</b></span>`; return true;
 }
+/* what one party is short of. The dates and the choice on the page count here too, the search does not */
+const requisitionOf = id => rowsOf.partyRequisition('').find(x => x.id === id);
+function requisitionWin() {
+  const x = requisitionOf(win.key); if (!x) return false;
+  $('winTitle').textContent = x.party; $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
+  $('winInfo').innerHTML = [['Marketer', x.marketer], ['Products', num(x.all)]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('');
+  $('winTable').innerHTML = table('win', [['Code', 'l', p => `<span class="code">${esc(p.code)}</span>`, 'nw'], ['Product Name', 'l', p => `${esc(p.name)}<small class="under">Pending ${num(p.order)}<br>From Stock ${num(p.from)}</small>`], ['Pending Order', 'c', p => q(p.order, 'a')], ['From Stock', 'c', p => q(p.from, 'l')], ['Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], x.rows, '');
+  $('winTotal').innerHTML = `<span>Pending Order: ${num(x.order)}</span><span>From Stock: ${num(x.from)}</span><span>Total Requisition: <b>${num(x.req)}</b></span>`; return true;
+}
 /* everything that was received under one voucher */
 function voucherWin() {
   const [v] = vouchers(received().filter(r => r.key === win.key)); if (!v) return false;
@@ -240,6 +249,7 @@ function drawWin() {
   if (!win) return; const d = $('win'), y = d.querySelector('.scroll')?.scrollTop || 0, show = () => { if (!d.open) d.showModal(); d.querySelector('.scroll').scrollTop = y; }; $('winTable').dataset.kind = win.kind;
   if (win.kind === 'history') return historyWin() ? show() : shutWin();
   if (win.kind === 'pending') return pendingWin() ? show() : shutWin();
+  if (win.kind === 'requisition') return requisitionWin() ? show() : shutWin();
   if (win.kind === 'receive') return voucherWin() ? show() : shutWin();
   const all = view().bills.get(win.key); if (!all) return shutWin(); $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
   const [b] = bills(all), order = win.kind === 'order', code = ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'];
@@ -297,7 +307,8 @@ const draw = {
       $('rqNote').textContent = (party ? 'What each party is short of. The current stock is given to the oldest pending order first, and the rest is requisition.' : 'Requisition is the pending order quantity minus the current stock.') + ' Leave the dates empty to count every pending order.';
       if (party) {
         const g = rowsOf.partyRequisition(), n = limits.rqParty || 40; $('rqTotal').innerHTML = `<span>Total Parties: ${num(g.length)}</span>${rqBelow() ? `<span>Stock below zero (no party): ${num(rqBelow())}</span>` : ''}<span>Total Requisition: <b>${num(sum(g, x => x.req))}</b></span>`;
-        $('rqTable').innerHTML = g.slice(0, n).map((x, i) => `<div class="group"><div class="gh"><div><small>Marketer</small><b>${esc(x.marketer)}</b></div><div><small>Party</small><b class="code">${esc(x.party)}</b></div><div class="r"><small>Total Requisition</small>${q(x.req, x.req > 0 ? 'p' : 'l')}</div></div>${table('rq' + i, [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Pending Order', 'c', p => q(p.order, 'a')], ['From Stock', 'c', p => q(p.from, 'l')], ['Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], x.rows, '')}</div>`).join('') + (g.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="rqParty">SHOW MORE (${num(g.length - n)} left)</button>` : '') || '<p class="empty">No party has a requisition here.</p>';
+        const by = new Map(); g.forEach(x => { const m = by.get(x.marketer_id); if (m) m.push(x); else by.set(x.marketer_id, [x]); }); const all = [...by.values()];
+        $('rqTable').innerHTML = all.slice(0, n).map((l, i) => `<div class="group seller"><div class="gh"><div><small>Marketer</small><h3>${esc(l[0].marketer)}</h3></div><div class="sums"><span><small>Parties</small><b>${num(l.length)}</b></span><span><small>Pending Order</small><b>${num(sum(l, x => x.order))}</b></span><span><small>Total Requisition</small><b>${num(sum(l, x => x.req))}</b></span></div></div>${table('rq' + i, [['Party Name', 'l', x => `<b>${esc(x.party)}</b><small class="under">Products: ${items(x)}<br>Pending ${num(x.order)}<br>From Stock ${num(x.from)}</small>`], ['Products', 'c', x => q2(items(x))], ['Pending Order', 'c', x => q(x.order, 'a')], ['From Stock', 'c', x => q(x.from, 'l')], ['Requisition', 'c', x => q(x.req, x.req > 0 ? 'p' : 'l')], ['Action', 'c', x => `<div class="row">${btn('VIEW', 'viewRq', x.id)}${x.short.length ? btn('DELETE', 'delRq', x.id, 'red') : ''}</div>`]], l, '')}</div>`).join('') + (all.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="rqParty">SHOW MORE (${num(all.length - n)} left)</button>` : '') || '<p class="empty">No party has a requisition here.</p>';
       } else $('rqTable').innerHTML = table('requisition', [['SL', 'c', p => p.sl], ['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.stock, 'l')], ['Total Order', 'c', p => q(p.order, 'a')], ['Total Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], rowsOf.requisition().map((p, i) => ({ ...p, sl: i + 1 })), 'No products here.');
     }
     if (inv === 'movement') {
@@ -430,7 +441,7 @@ const act = {
     if (w) await Promise.race([new Promise(ok => { const m = new MessageChannel(); m.port1.onmessage = ok; w.postMessage('refresh', [m.port2]); }), new Promise(ok => setTimeout(ok, 10000))]);
     location.reload();
   },
-  close: shut, closeWin: shutWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: 'receive', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
+  close: shut, closeWin: shutWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewRq(key) { win = { kind: 'requisition', key }; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: 'receive', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
   more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'rqParty' ? 40 : 200)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
@@ -452,6 +463,18 @@ const act = {
       const { error } = await sb.from('apex_orders').delete().in('id', ids);
       if (error) throw error.code === '23503' ? new Error('A delivery was just added to this order, so nothing was deleted. Close this and try again.') : error;
       ids.forEach(id => drop('orders', id)); return kept.length ? `${many(ids.length, 'product')} deleted from the order` : 'Order deleted';
+    } });
+  },
+  /* a requisition is not saved anywhere: it is worked out from the pending orders. So it goes away when the orders that are short of stock go. What was delivered stays */
+  delRq(id) {
+    const x = requisitionOf(id); if (!x) return; const old = [...x.short].sort((a, b) => byCode(a.code, b.code) || a.date.localeCompare(b.date)), gone = old.filter(o => !o.ds.length), kept = old.filter(o => o.ds.length), ids = gone.map(o => o.id);
+    const head = `<div class="info">${esc(x.party)}<br>Marketer ${esc(x.marketer)} | Requisition ${num(x.req)}</div>`, list = (rows, more) => `<ul class="dellist">${rows.map(o => `<li><b>${esc(o.code)}</b> - ${esc(o.name)}, order of ${dmy(o.date)}, ${more(o)}</li>`).join('')}</ul>`;
+    const stays = kept.length ? `<p class="muted"><b>${kept.length === 1 ? '1 order product stays, because it has' : num(kept.length) + ' order products stay, because they have'} deliveries:</b></p>${list(kept, o => `${num(o.del)} of ${num(o.qty)} pcs delivered`)}` : '';
+    if (!gone.length) return dialog('These orders have deliveries', head + stays + '<p class="muted">They cannot be deleted. To stop the rest of a product, open the order in Order Entry, press EDIT, and set its order quantity to what was delivered.</p>');
+    dialog('Delete the orders of this requisition?', `${head}<p class="muted">A requisition comes from pending orders. To remove it, <b>${gone.length === 1 ? 'this product is deleted from the order' : `these ${num(gone.length)} products are deleted from the orders`} of this party:</b></p>${list(gone, o => num(o.qty) + ' pcs')}${stays}`, { ok: 'DELETE ORDERS', danger: true, save: async () => {
+      const { error } = await sb.from('apex_orders').delete().in('id', ids);
+      if (error) throw error.code === '23503' ? new Error('A delivery was just added to one of these orders, so nothing was deleted. Close this and try again.') : error;
+      ids.forEach(id => drop('orders', id)); return `${many(ids.length, 'product')} deleted from the orders`;
     } });
   },
   cartDrop(key) { cart = cart.filter(x => x.key !== key); drawCart(); keepCart(); },
