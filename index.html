@@ -10,9 +10,9 @@
 <title>APEX Metal Industries</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://kkdvbwsoqkfrgbwdxeyg.supabase.co" crossorigin>
-<link rel="stylesheet" href="app.css?v=c7dfc8e65f">
+<link rel="stylesheet" href="app.css?v=0a483fe9ca">
 <link rel="stylesheet" href="phone.css?v=594cd7a200">
-<meta name="files" content="08bcff1831">
+<meta name="files" content="89cbabd39c">
 <script src="config.js?v=043fe64b68"></script>
 <script src="start.js?v=260518ca73"></script>
 </head>
@@ -121,7 +121,7 @@
   <div class="card" id="inv-opening" hidden><div class="head"><h2>Opening Stock</h2><div class="row"><button class="btn sm" data-act="pickOpening">IMPORT EXCEL</button><button class="btn sm white" data-xls="template">TEMPLATE</button></div></div>
     <p class="muted">Set the opening stock of each product here.</p><div class="filters"><input id="opSearch" class="in grow" type="search" placeholder="Search Code / Name" aria-label="Search products" data-f="inventory"></div><div id="opTable"></div></div>
   <div id="inv-receive" hidden><form class="card" id="fReceive"><h2>Finish Goods Receive</h2><div class="recv"><label>Date<input type="date" id="fgDate" class="in" required></label><label>Voucher No<input id="fgVoucher" class="in" maxlength="60" autocomplete="off" required></label><label>Product Code<span class="combo"><input id="fgProduct" class="in" placeholder="Search code"></span></label><label>Qty<input id="fgQty" class="in" type="number" inputmode="decimal" min="0" step="any"></label><button class="btn">ADD RECEIVE</button></div><p class="err" role="alert"></p></form>
-    <div class="card"><div class="head"><h2>Receive List</h2><div class="row"><span id="fgCount" class="tag"></span><button class="btn xl" data-xls="receive">EXCEL</button><button class="btn pdf" data-pdf="receive">PDF</button></div></div><div class="filters"><b class="lbl">From</b><input type="date" id="fgFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="fgTo" class="in auto" aria-label="To" data-f="inventory"><input id="fgSearch" class="in grow" type="search" placeholder="Search Code / Name / Voucher" aria-label="Search receives" data-f="inventory"><button class="btn sm dark" data-act="clearFg">CLEAR</button></div><div id="fgList"></div></div></div>
+    <div class="card"><div class="head"><h2>Receive List</h2><div class="row"><span id="fgCount" class="tag"></span><button class="btn xl" data-xls="receive">EXCEL</button><button class="btn pdf" data-pdf="receive">PDF</button></div></div><div class="filters"><b class="lbl">From</b><input type="date" id="fgFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="fgTo" class="in auto" aria-label="To" data-f="inventory"><input id="fgSearch" class="in grow" type="search" placeholder="Search Code / Name / Voucher" aria-label="Search receives" data-f="inventory"><button class="btn sm dark" data-act="clearFg">CLEAR</button></div><div id="fgList"></div><div class="total" id="fgTotal"></div></div></div>
   <div class="card" id="inv-requisition" hidden><div class="head"><h2 id="rqTitle">Product Wise Requisition</h2><div class="row"><button class="btn xl" data-xls="requisition">EXCEL</button><button class="btn pdf" data-pdf="requisition">PDF</button></div></div>
     <p class="muted" id="rqNote"></p>
     <div class="filters"><b class="lbl">Order From</b><input type="date" id="rqFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="rqTo" class="in auto" aria-label="To" data-f="inventory"><input id="rqSearch" class="in grow" type="search" placeholder="Search Code / Name" aria-label="Search products" data-f="inventory"><select id="rqMode" class="in" aria-label="Filter" data-f="inventory"><option value="all">ALL PRODUCT</option><option value="only">REQUISITION ONLY</option></select><button class="btn sm dark" data-act="clearRq">CLEAR</button></div><div id="rqTotal" class="total" hidden></div><div id="rqTable"></div></div>
@@ -161,6 +161,6 @@
 <script src="oldapp.js?v=582011c7ab"></script>
 <script src="master.js?v=0868b72ae8"></script>
 <script src="phone.js?v=9fa5d22a13"></script>
-<script src="app.js?v=6ed9a40092"></script>
+<script src="app.js?v=30739b8e1b"></script>
 </body>
 </html>

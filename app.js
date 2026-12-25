@@ -152,7 +152,7 @@ const rowsOf = {
   delivery() { const p = combos.dParty.get(), s = $('dlStatus').value, v = view(), full = new Map([...v.bills].map(([k, b]) => [k, b.every(o => o.pend <= 0)])); return v.orders.filter(o => (!p || o.party_id === p.id) && (!s || (s === 'p' ? o.pend > 0 : full.get(o.bill))) && has($('dlSearch').value, o.party, o.marketer, o.code, o.name)).reverse(); },
   report: () => view().orders.filter(o => o.pend > 0 && pick('rMarketer', 'rParty')(o)),
   history: () => view().orders.filter(pick('hMarketer', 'hParty')).sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i),
-  receive() { const a = $('fgFrom').value, b = $('fgTo').value; return [...DB.receives.values()].map(r => ({ ...r, qty: +r.qty, code: DB.products.get(r.product_id)?.code || '?', name: DB.products.get(r.product_id)?.name || '?' })).filter(r => (!a || r.receive_date >= a) && (!b || r.receive_date <= b) && has($('fgSearch').value, r.code, r.name, r.voucher_no)); },
+  receive() { const a = $('fgFrom').value, b = $('fgTo').value; return received().filter(r => (!a || r.receive_date >= a) && (!b || r.receive_date <= b) && has($('fgSearch').value, r.code, r.name, r.voucher_no)); },
   requisition() {
     const ord = new Map(); rqOrders().forEach(o => ord.set(o.product_id, r3((ord.get(o.product_id) || 0) + o.pend)));
     return view().products.filter(p => has($('rqSearch').value, p.code, p.name)).map(p => { const t = ord.get(p.id) || 0; return { ...p, order: t, req: r3(Math.max(0, t - p.stock)) }; }).filter(p => $('rqMode').value === 'all' || p.req > 0);
@@ -188,7 +188,10 @@ const rowsOf = {
     });
   }
 };
-const vouchers = rows => { const g = new Map(); rows.forEach(r => { const k = r.receive_date + '|' + r.voucher_no; (g.get(k) || g.set(k, { date: r.receive_date, no: r.voucher_no, rows: [] }).get(k)).rows.push(r); }); g.forEach(v => v.rows.sort((a, b) => byCode(a.code, b.code))); return [...g.values()].sort((a, b) => b.date.localeCompare(a.date) || natural(b.no, a.no)); };
+/* finish goods: everything received on one date under one voucher number is one line of the list */
+const voucherKey = r => r.receive_date + '|' + r.voucher_no.trim().toLowerCase();
+const received = () => [...DB.receives.values()].map(r => ({ ...r, qty: +r.qty, key: voucherKey(r), code: DB.products.get(r.product_id)?.code || '?', name: DB.products.get(r.product_id)?.name || '?' }));
+const vouchers = rows => { const g = new Map(), all = new Map(); DB.receives.forEach(r => { const k = voucherKey(r); all.set(k, (all.get(k) || 0) + 1); }); rows.forEach(r => { const v = g.get(r.key); if (v) v.rows.push(r); else g.set(r.key, { key: r.key, date: r.receive_date, no: r.voucher_no.trim() || '-', all: all.get(r.key), rows: [r] }); }); g.forEach(v => { v.rows.sort((a, b) => byCode(a.code, b.code)); v.qty = sum(v.rows, x => x.qty); }); return [...g.values()].sort((a, b) => b.date.localeCompare(a.date) || natural(b.no, a.no)); };
 const groups = rows => { const g = new Map(); rows.forEach(o => { const k = o.party_id; (g.get(k) || g.set(k, { marketer: o.marketer, party: o.party, rows: [] }).get(k)).rows.push(o); }); return [...g.values()].map(x => ({ ...x, qty: sum(x.rows, o => o.pend), value: x.rows.reduce((t, o) => t + o.value, 0) })).sort((a, b) => natural(a.marketer, b.marketer) || natural(a.party, b.party)); };
 /* the parties of the pending report under their marketer */
 const sellers = g => { const m = new Map(); g.forEach(x => { const k = x.rows[0].marketer_id, s = m.get(k); if (s) s.list.push(x); else m.set(k, { marketer: x.marketer, list: [x] }); }); return [...m.values()].map(s => ({ ...s, qty: sum(s.list, x => x.qty), value: val(s.list) })); };
@@ -223,12 +226,21 @@ function pendingWin() {
   $('winTable').innerHTML = table('win', [['Date', 'l', o => dmy(o.date), 'nw'], ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'], ['Name', 'l', o => `${esc(o.name)}${note(o)}<small class="under">${dmy(o.date)}<br>Price ${num(o.price)}<br>Disc ${num(o.disc)}%<br>After Disc ${money(o.after)}</small>`], ['Order Qty', 'c', o => q(o.pend, 'p')], ['Price', 'c', o => num(o.price)], ['Disc %', 'c', o => num(o.disc) + '%'], ['After Disc', 'c', o => money(o.after)], ['Total', 'r', o => `<b>${money(o.value)}</b>`]], g.rows, '');
   $('winTotal').innerHTML = `<span>Pending Qty: ${num(g.qty)}</span><span>Total Value: <b>${money(g.value)}</b></span>`; return true;
 }
+/* everything that was received under one voucher */
+function voucherWin() {
+  const [v] = vouchers(received().filter(r => r.key === win.key)); if (!v) return false;
+  $('winTitle').textContent = `Voucher No: ${v.no}`; $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
+  $('winInfo').innerHTML = [['Receive Date', dmy(v.date)], ['Products', num(v.all)]].map(([t, x]) => `<div><small>${t}</small><b>${esc(x)}</b></div>`).join('');
+  $('winTable').innerHTML = table('win', [['Code', 'l', x => `<span class="code">${esc(x.code)}</span>`, 'nw'], ['Product Name', 'l', x => esc(x.name)], ['Qty', 'c', x => q(x.qty, 't')], ['Action', 'c', x => `<div class="row">${btn('EDIT', 'editReceive', x.id)}${btn('X', 'delReceive', x.id, 'red')}</div>`]], v.rows, '');
+  $('winTotal').innerHTML = `<span>Total Qty: <b>${num(v.qty)}</b></span>`; return true;
+}
 /* the window of one order stays open while its products are changed, and shows every change */
 let win = null;
 function drawWin() {
   if (!win) return; const d = $('win'), y = d.querySelector('.scroll')?.scrollTop || 0, show = () => { if (!d.open) d.showModal(); d.querySelector('.scroll').scrollTop = y; }; $('winTable').dataset.kind = win.kind;
   if (win.kind === 'history') return historyWin() ? show() : shutWin();
   if (win.kind === 'pending') return pendingWin() ? show() : shutWin();
+  if (win.kind === 'receive') return voucherWin() ? show() : shutWin();
   const all = view().bills.get(win.key); if (!all) return shutWin(); $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
   const [b] = bills(all), order = win.kind === 'order', code = ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'];
   const name = more => ['Product Name', 'l', o => `${esc(o.name)}${order ? note(o) : ''}<small class="under">${more(o)}</small>`], qty = [['Order Qty', 'c', o => q(o.qty, 't')], [order ? 'Delivered' : 'Del Qty', 'c', o => q(o.del, 'l')], [order ? 'Pending' : 'Pend Qty', 'c', o => q(o.pend, o.pend > 0 ? 'p' : 'l')]], short = o => `Order ${num(o.qty)}<br>Delivered ${num(o.del)}`;
@@ -275,8 +287,9 @@ const draw = {
     const code = p => `<span class="code">${esc(p.code)}</span>`;
     if (inv === 'opening') $('opTable').innerHTML = table('opening', [['Product Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening Qty', 'c', p => q(p.opening, 'l')], ['Current Stock', 'c', p => q(p.stock, p.stock > 0 ? 't' : 'p')], ['Action', 'c', p => btn('EDIT', 'editOpening', p.id)]], view().products.filter(p => has($('opSearch').value, p.code, p.name)), 'No products yet. Add them in Master Data.');
     if (inv === 'receive') {
-      const r = rowsOf.receive(), g = vouchers(r), n = limits.receive || 40; $('fgCount').textContent = `${num(r.length)} Items, ${num(sum(r, x => x.qty))} Pcs`;
-      $('fgList').innerHTML = g.slice(0, n).map((v, i) => `<div class="group voucher"><div class="gh"><b>${dmy(v.date)} | Voucher: ${esc(v.no)}</b><span class="q l">${v.rows.length} Items - ${num(sum(v.rows, x => x.qty))} Pcs</span></div>${table('v' + i, [['Code', 'l', code], ['Product', 'l', x => esc(x.name)], ['Qty', 'c', x => `<b>${num(x.qty)}</b>`], ['Action', 'c', x => `<div class="row">${btn('EDIT', 'editReceive', x.id)}${btn('X', 'delReceive', x.id, 'red')}</div>`]], v.rows, '')}</div>`).join('') + (g.length > n ? '<button type="button" class="btn sm more" data-act="more" data-id="receive">SHOW MORE</button>' : '') || '<p class="empty">No finish goods here.</p>';
+      const r = rowsOf.receive(), g = vouchers(r); $('fgCount').textContent = `${many(g.length, 'Voucher')}, ${many(r.length, 'Product')}`;
+      $('fgList').innerHTML = table('receive', [['Date', 'l', v => dmy(v.date), 'nw'], ['Voucher No', 'l', v => `<b>${esc(v.no)}</b><small class="under">Products: ${items(v)}</small>`], ['Products', 'c', v => q2(items(v))], ['Total Qty', 'c', v => q(v.qty, 't')], ['Action', 'c', v => btn('VIEW', 'viewVoucher', v.key)]], g, 'No finish goods here.');
+      $('fgTotal').innerHTML = `<span>Total Vouchers: ${num(g.length)}</span><span>Total Received Qty: <b>${num(sum(r, x => x.qty))}</b></span>`;
     }
     if (inv === 'requisition') {
       const party = rqView === 'party'; $('rqTotal').hidden = !party; $('rqTitle').textContent = party ? 'Party Wise Requisition' : 'Product Wise Requisition';
@@ -417,8 +430,8 @@ const act = {
     if (w) await Promise.race([new Promise(ok => { const m = new MessageChannel(); m.port1.onmessage = ok; w.postMessage('refresh', [m.port2]); }), new Promise(ok => setTimeout(ok, 10000))]);
     location.reload();
   },
-  close: shut, closeWin: shutWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
-  more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'receive' || k === 'rqParty' ? 40 : 200)) * 3; render(); },
+  close: shut, closeWin: shutWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: 'receive', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
+  more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'rqParty' ? 40 : 200)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
   clearDl() { $('dlSearch').value = $('dlStatus').value = ''; combos.dParty.set(null); combos.dMarketer.set(null); render(); }, clearRep() { combos.rMarketer.set(null); combos.rParty.set(null); render(); }, clearHis() { combos.hMarketer.set(null); combos.hParty.set(null); render(); },
@@ -579,7 +592,12 @@ const reports = {
       { name: 'Party List', heading: 'PARTY LIST', cols: [C('Party Name', 36), C('Marketer', 26), C('Products', 12, 'c'), C('Order Qty', 13, 'c'), C('Delivered', 13, 'c'), C('Pending', 13, 'c'), C('Status', 30, 'c')], sections: [{ rows: g.map(x => [x.party, x.marketer, x.n, x.qty, x.del, x.pend, state(x)]), total: ['TOTAL', '', t.n, t.qty, t.del, t.pend, state(t)] }] },
       { name: 'Products', heading: 'PRODUCTS OF EACH PARTY', cols: [C('Order Date', 14, 'c'), C('Code', 13, 'c'), C('Product Name', 42), C('Order Qty', 13, 'c'), C('Delivered', 13, 'c'), C('Pending', 13, 'c'), C('Last Delivery', 15, 'c'), C('Status', 16, 'c')], sections: g.map(x => { const bars = [`PARTY: ${x.party} | Order Qty: ${num(x.qty)} | Delivered: ${num(x.del)} | Pending: ${num(x.pend)} | ${state(x)}`]; if (x.marketer !== seller) bars.unshift('MARKETER: ' + (seller = x.marketer)); return { bars, rows: x.rows.map(o => [dmy(o.date), o.code, named(o), o.qty, o.del, o.pend, dmy(last([o])), o.pend > 0 ? 'PENDING' : 'COMPLETED']), total: ['', '', 'Subtotal', x.qty, x.del, x.pend, '', ''] }; }), grand: `GRAND TOTAL | Order Qty: ${num(t.qty)} | Delivered: ${num(t.del)} | Pending: ${num(t.pend)} | ${state(t)}` }] };
   },
-  receive() { const r = rowsOf.receive(), a = $('fgFrom').value, b = $('fgTo').value, qty = sum(r, x => x.qty); return { n: r.length, title: 'FINISH GOODS RECEIVE', file: 'Finish_Goods_List', info: `${stamp()} | ${span(a, b)}`, tiles: [['Vouchers', num(vouchers(r).length)], ['Items', num(r.length)], ['Total Pcs', num(qty)]], parts: [{ cols: [C('Code', 16, 'c'), C('Product', 50), C('Qty', 16, 'c')], sections: vouchers(r).map(v => ({ bars: [`${dmy(v.date)} | Voucher: ${v.no} | ${v.rows.length} Items - ${num(sum(v.rows, x => x.qty))} Pcs`], rows: v.rows.map(x => [x.code, x.name, x.qty]) })), grand: `TOTAL QTY: ${num(qty)}` }] }; },
+  receive() {
+    const r = rowsOf.receive(), g = vouchers(r), qty = sum(r, x => x.qty);
+    return { n: g.length, title: 'FINISH GOODS RECEIVE', file: 'Finish_Goods_List', info: `${stamp()} | ${span($('fgFrom').value, $('fgTo').value)}`, tiles: [['Vouchers', num(g.length)], ['Products', num(r.length)], ['Total Received Qty', num(qty)]], parts: [
+      { name: 'Receive List', heading: 'RECEIVE LIST', cols: [C('Date', 16, 'c'), C('Voucher No', 36), C('Products', 14, 'c'), C('Total Qty', 16, 'c')], sections: [{ rows: g.map(v => [dmy(v.date), v.no, count(v), v.qty]), total: ['', 'TOTAL', '', qty] }] },
+      { name: 'Products', heading: 'PRODUCTS OF EACH VOUCHER', cols: [C('Code', 16, 'c'), C('Product Name', 50), C('Qty', 16, 'c')], sections: g.map(v => ({ bars: [`${dmy(v.date)} | Voucher No: ${v.no} | Products: ${items(v)}`], rows: v.rows.map(x => [x.code, x.name, x.qty]), total: ['', 'Subtotal', v.qty] })), grand: `GRAND TOTAL | Received Qty: ${num(qty)}` }] };
+  },
   requisition() {
     const a = $('rqFrom').value, b = $('rqTo').value, info = `${stamp()} | ${$('rqMode').value === 'all' ? 'All products' : 'Requisition only'}${a || b ? ` | Orders from ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : ''}`;
     if (rqView === 'party') { const g = rowsOf.partyRequisition(), req = sum(g, x => x.req); return { n: g.length, title: 'PARTY WISE REQUISITION', file: 'Party_Wise_Requisition', info, tiles: [['Total Parties', num(g.length)], ...(rqBelow() ? [['Stock below zero (no party)', num(rqBelow())]] : []), ['Total Requisition', num(req)]], parts: [{ cols: [C('Code', 14, 'c'), C('Product Name', 44), C('Pending Order', 15, 'c'), C('From Stock', 14, 'c'), C('Requisition', 15, 'c')], sections: g.map(x => ({ bars: [`MARKETER: ${x.marketer} | PARTY: ${x.party} | Total Requisition: ${num(x.req)}`], rows: x.rows.map(p => [p.code, p.name, p.order, p.from, p.req]), total: ['', 'Subtotal', x.order, x.from, x.req] })), grand: `GRAND TOTAL | Parties: ${num(g.length)} | Requisition: ${num(req)}` }] }; }
@@ -775,7 +793,7 @@ async function enter(u) {
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { arrived++; if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe(linked);
   } catch (e) { user = null; document.documentElement.classList.remove('opening'); $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
-function leave() { document.documentElement.classList.remove('opening'); closeMenu(); user = null; loaded = false; cart = []; cartHtml = ''; $('oCart').innerHTML = ''; ['oMarketer', 'oParty', 'oProduct'].forEach(i => combos[i].set(null)); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
+function leave() { document.documentElement.classList.remove('opening'); closeMenu(); user = null; loaded = false; cart = []; cartHtml = ''; $('oCart').innerHTML = ''; ['oMarketer', 'oParty', 'oProduct'].forEach(i => combos[i].set(null)); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'fgTotal', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
 sb.auth.onAuthStateChange((_, s) => setTimeout(() => s?.user ? enter(s.user) : leave(), 0));
 window.apexReady = true; if (window.apexEarly) $('fLogin').requestSubmit();
 }

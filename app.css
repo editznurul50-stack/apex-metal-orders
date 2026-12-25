@@ -53,7 +53,6 @@ td{padding:9px 12px;border-top:1px solid #e3f3f0;font-weight:500}tbody tr:hover 
 .group{background:#fff;border:1.5px solid var(--line);border-left:7px solid var(--teal);border-radius:14px;margin-top:14px;overflow:hidden}
 .group>.gh{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between;align-items:center;padding:13px 16px;background:var(--tint)}.gh small{display:block;font-size:13px;color:var(--mute);font-weight:500}.gh b{font-size:16px}
 .group .scroll{border:0;border-radius:0;max-height:none}.group th{position:static;background:var(--tint2);color:#0f5f59}
-.voucher{border-left-width:1.5px}.voucher>.gh{background:var(--teal);color:#fff}
 .check{display:flex;gap:10px;align-items:center;margin:12px 0;font-size:14px;font-weight:500}.check input{width:20px;height:20px;accent-color:var(--teal);flex:none}
 dialog{border:0;border-radius:18px;padding:22px;width:min(520px,calc(100vw - 24px));max-height:90vh;overflow:auto;color:var(--ink);box-shadow:0 24px 70px #002f2f66}dialog::backdrop{background:#02201fa6}
 dialog .foot{display:flex;gap:10px;margin-top:20px}dialog .foot .btn{flex:1;border-radius:12px;min-height:46px}dialog ul{padding-left:20px}
@@ -174,3 +173,7 @@ dialog.win[open]{display:flex;flex-direction:column}.win>*{flex:none}#winTable{f
 .phone :is(.keysbtn,.keysin,.menu kbd){display:none}@media(max-width:1180px),(hover:none){.keysbtn{display:none}}@media(min-width:1181px) and (max-width:1460px) and (hover:hover){.top .brand p{display:none}}@media(max-width:600px){dialog .foot .btn{padding:0 8px}}@media(max-width:600px),(hover:none){.keysin,.menu kbd{display:none}}
 /* the sign-in page while a saved sign-in is opening */
 .openmsg{display:none;text-align:center;font-weight:600;color:var(--mute);margin:18px 0 6px}.opening .openmsg{display:block}.opening .loginbox form{display:none}
+/* finish goods: one line for each voucher */
+#fgList td{overflow-wrap:anywhere}@media(max-width:600px){#fgList :is(th,td){padding:9px 7px;font-size:13px}#fgList .btn{padding:0 11px}#fgList .q{padding:3px 9px;font-size:13px}#fgList :is(th,td):nth-child(3){display:none}#winTable[data-kind=receive] :is(th,td){display:table-cell}}
+@media(max-width:380px){#fgList :is(th,td),#winTable[data-kind=receive] :is(th,td){padding-left:4px;padding-right:4px}#fgList .btn,#winTable[data-kind=receive] .btn{padding:0 8px}}
+@media(max-width:340px){#fgList :is(th,td),#winTable[data-kind=receive] :is(th,td){padding-left:2px;padding-right:2px;font-size:12px}#winTable[data-kind=receive] .btn{padding:0 6px}}
