@@ -569,7 +569,7 @@ const act = {
   },
   shortcuts() {
     keysNow = myKeys(); asking = '';
-    dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY. Then hold <b>Alt</b> and press 1, 2 or 3 letters one after another, for example <b>Alt + PW</b> for Party Wise. Let go of Alt to finish. Keys like F2 work too.</p><div id="keyList" class="keylist"></div>', { save: async () => {
+    dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY. Then hold <b>Alt</b> and press 1, 2 or 3 letters one after another, for example <b>Alt + PW</b> for Party Wise. Let go of Alt to finish. Keys like F2 work too.<br><b>Esc</b> always goes one step back, from any window or page.</p><div id="keyList" class="keylist"></div>', { save: async () => {
       if (asking) throw new Error('Press the keys first, or press Esc.'); const { data, error } = await sb.auth.updateUser({ data: { apex_shortcuts: { ...keysNow } } }); if (error) throw error; user = data.user; showKeys(); return 'Shortcuts saved';
     } }); drawKeys();
   },
@@ -693,7 +693,21 @@ async function output(kind, name, b) {
 }
 
 /* ---------- events ---------- */
-const go = f => { clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); f(); render(); scrollTo(0, 0); };
+/* the pages that were visited, each one once, so that Esc can go back page by page. The last step back is always Order Entry */
+let trail = [];
+const here = () => ({ page: [tab, ...({ inventory: inv === 'requisition' ? [inv, rqView] : [inv], report: [repView], master: [mas] }[tab] || [])].join(), tab, inv, repView, rqView, mas });
+const showRq = v => { rqModes[rqView] = $('rqMode').value; rqView = v; $('rqMode').value = rqModes[v]; };
+const showMas = v => { if (mas !== v) { mas = v; $('maSearch').value = ''; delete limits.master; } };
+const go = f => {
+  const was = { ...here(), y: scrollY, line: at.stTable }; clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); f(); const now = here().page;
+  if (now !== was.page) trail = [...trail.filter(p => p.page !== was.page && p.page !== now), was]; render(); scrollTo(0, 0);
+};
+function goBack() {
+  const p = trail.pop() || (tab === 'order' ? null : { tab: 'order', y: 0 }); if (!p) return; tab = p.tab;
+  if (tab === 'inventory') { inv = p.inv; if (inv === 'requisition') showRq(p.rqView); if (inv === 'stock') at.stTable = p.line; }
+  if (tab === 'report') repView = p.repView; if (tab === 'master') showMas(p.mas);
+  document.activeElement.blur(); render(); if (tab === 'inventory' && inv === 'stock') { mark('stTable', true); $('stTable').querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } scrollTo(0, p.y);
+}
 /* the lists that drop down from PENDING REPORT and INVENTORY */
 let menuOf = null, byHover = false, hoverTimer = 0;
 function setFold(name, open) { const b = $$('[data-fold]').find(x => x.dataset.fold === name), f = $('fold-' + name); b.setAttribute('aria-expanded', open); f.hidden = !open; if (open) f.lastElementChild.scrollIntoView({ block: 'nearest' }); }
@@ -778,9 +792,9 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button, tr.tap'); if (!b) return; const d = b.dataset;
   if (d.fold) { byHover = false; setFold(d.fold, b.getAttribute('aria-expanded') !== 'true'); return; }
   if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && byHover) byHover = false; else openMenu(d.menu, b); return; }
-  if (d.tab) go(() => tab = d.tab); else if (d.inv) { at.stTable = ''; go(() => { tab = 'inventory'; inv = d.inv; }); if (inv === 'stock') mark('stTable', true); } else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
-  else if (d.mas) go(() => { tab = 'master'; if (mas !== d.mas) { mas = d.mas; $('maSearch').value = ''; delete limits.master; } });
-  else if (d.rq) go(() => { tab = 'inventory'; inv = 'requisition'; rqModes[rqView] = $('rqMode').value; rqView = d.rq; $('rqMode').value = rqModes[rqView]; });
+  if (d.tab) go(() => tab = d.tab); else if (d.inv) { go(() => { tab = 'inventory'; inv = d.inv; at.stTable = ''; }); if (inv === 'stock') mark('stTable', true); } else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
+  else if (d.mas) go(() => { tab = 'master'; showMas(d.mas); });
+  else if (d.rq) go(() => { tab = 'inventory'; inv = 'requisition'; showRq(d.rq); });
   else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
 });
 /* after a save in Master Data the list goes back to how it was: search box empty, full list, from the top */
@@ -804,6 +818,14 @@ $('oCart').addEventListener('input', e => { const x = cart.find(x => x.key === e
 $('oCart').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.cart) { e.preventDefault(); $('oProduct').focus(); } });
 $('oCart').addEventListener('change', drawCart);
 $('oQty').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('oDisc').focus(); $('oDisc').select(); } });
+/* Esc goes one step back from anywhere: an open list, menu or window closes first (they do that themselves), then the page before is shown. What was typed stays where it is */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || document.querySelector('dialog[open]')) return;
+  if (!user) { if (!$('fSetup').hidden) { e.preventDefault(); act.toLogin(); $('liEmail').focus(); } return; }
+  const t = e.target; if (t.type === 'search' && t.value) return; /* the first Esc empties the search box */
+  try { if (t.matches('select:open')) return; } catch {}
+  e.preventDefault(); goBack();
+});
 /* Up, Down, Home and End move the marked line, Enter opens it. It also works from the search box of the stock report */
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter'].includes(e.key)) return;
@@ -876,7 +898,7 @@ async function enter(u) {
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { arrived++; if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe(linked);
   } catch (e) { user = null; document.documentElement.classList.remove('opening'); $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
-function leave() { document.documentElement.classList.remove('opening'); closeMenu(); user = null; loaded = false; cart = []; cartHtml = ''; $('oCart').innerHTML = ''; ['oMarketer', 'oParty', 'oProduct'].forEach(i => combos[i].set(null)); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'fgTotal', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
+function leave() { document.documentElement.classList.remove('opening'); closeMenu(); trail = []; user = null; loaded = false; cart = []; cartHtml = ''; $('oCart').innerHTML = ''; ['oMarketer', 'oParty', 'oProduct'].forEach(i => combos[i].set(null)); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'fgTotal', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
 sb.auth.onAuthStateChange((_, s) => setTimeout(() => s?.user ? enter(s.user) : leave(), 0));
 window.apexReady = true; if (window.apexEarly) $('fLogin').requestSubmit();
 }
