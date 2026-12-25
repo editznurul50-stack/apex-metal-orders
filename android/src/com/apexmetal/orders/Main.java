@@ -16,6 +16,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.Gravity;
@@ -43,13 +44,16 @@ import java.io.OutputStream;
 /** Shows the live order system, saves its Excel and PDF files on the phone and picks files for import. */
 public class Main extends Activity {
   static final String HOST = "editznurul50-stack.github.io", PATH = "/apex-metal-orders/", HOME = "https://" + HOST + PATH;
+  static final String NO_NET = "No internet connection", TURN_ON = "Turn on Wi-Fi or mobile data, then try again. Your saved data is safe.";
   static final int PICK = 1, ALLOW = 2;
   static final String BACK = "window.apexBack?apexBack():false";
 
   FrameLayout root;
   WebView web;
   View offline;
+  TextView note, hint;
   boolean failed;
+  long begun;
   ValueCallback<Uri[]> picking;
   String[] waiting;
 
@@ -82,6 +86,8 @@ public class Main extends Activity {
     root.addView(web, new FrameLayout.LayoutParams(-1, -1));
     root.addView(offline, new FrameLayout.LayoutParams(-1, -1));
     offline.setVisibility(View.GONE);
+    begun = SystemClock.elapsedRealtime();
+    failed = false;
     web.loadUrl(HOME);
   }
 
@@ -100,9 +106,13 @@ public class Main extends Activity {
     @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) { if (r.isForMainFrame()) fail(); }
     @Override public void onPageFinished(WebView v, String url) { if (!failed) offline.setVisibility(View.GONE); }
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+      /* the phone stopped the page, mostly for lack of memory: open it again, but not over and over */
+      boolean atOnce = SystemClock.elapsedRealtime() - begun < 30000;
+      if (picking != null) { picking.onReceiveValue(null); picking = null; }
       root.removeView(v);
       v.destroy();
       start();
+      if (atOnce) { web.stopLoading(); web.loadUrl("about:blank"); note.setText("The page could not be opened"); hint.setText("Close other apps and update Android System WebView in Play Store, then try again. Your saved data is safe."); fail(); }
       return true;
     }
   }
@@ -238,20 +248,20 @@ public class Main extends Activity {
     l.setPadding(32 * dp, 0, 32 * dp, 0);
     l.setBackgroundColor(getColor(R.color.dark));
     l.setClickable(true);
-    TextView t = new TextView(this);
-    t.setText("No internet connection");
+    TextView t = note = new TextView(this);
+    t.setText(NO_NET);
     t.setTextSize(22);
     t.setTextColor(Color.WHITE);
     t.setGravity(Gravity.CENTER);
-    TextView m = new TextView(this);
-    m.setText("Turn on Wi-Fi or mobile data, then try again. Your saved data is safe.");
+    TextView m = hint = new TextView(this);
+    m.setText(TURN_ON);
     m.setTextSize(16);
     m.setTextColor(0xFFCCE8E5);
     m.setGravity(Gravity.CENTER);
     m.setPadding(0, 12 * dp, 0, 24 * dp);
     Button b = new Button(this);
     b.setText("TRY AGAIN");
-    b.setOnClickListener(v -> { failed = false; web.loadUrl(HOME); });
+    b.setOnClickListener(v -> { failed = false; note.setText(NO_NET); hint.setText(TURN_ON); begun = SystemClock.elapsedRealtime(); web.loadUrl(HOME); });
     l.addView(t);
     l.addView(m);
     l.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 52 * dp));
