@@ -203,5 +203,7 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 @media(max-width:600px){.tabs.main{gap:8px}.tabs.main button,.tabs.main button[data-menu]{flex:1 1 auto;justify-content:center;padding:0 10px;font-size:13.5px;gap:8px}}
 /* the entry pages: only the form, in two columns where there is room */
 #fDelivery{max-width:900px;margin-left:auto;margin-right:auto}
-@media(min-width:860px){.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0 34px;align-items:start}.two .cart{margin-top:22px;padding:14px 18px;border:1.5px solid var(--line);border-radius:14px;background:var(--tint)}.boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}.boxes .info{align-self:end;margin-bottom:0}}
+@media(min-width:860px){.two{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);gap:0 28px;align-items:start}.two .cart{margin-top:22px;padding:14px 18px;border:1.5px solid var(--line);border-radius:14px;background:var(--tint)}.boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}.boxes .info{align-self:end;margin-bottom:0}}
 .two .btn.wide{margin-top:14px}
+/* the list of the order is the wide side: each product is one line there */
+@media(min-width:1080px){.two .cart li{grid-template-columns:minmax(0,1fr) auto auto;gap:6px 18px;align-items:center}.two .cartnums{grid-column:auto;order:1;grid-template-columns:84px 130px 100px;gap:14px}.two .cartnums b{text-align:right}.two .cart li .btn{order:2}}
