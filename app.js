@@ -750,7 +750,7 @@ $$('[data-menu], .menu').forEach(x => {
 });
 document.addEventListener('pointerdown', e => { if (menuOf && !e.target.closest('.menu') && e.target.closest('button') !== menuOf) closeMenu(); });
 /* The menus with the arrow keys: Left and Right always go over SALES, INVENTORY and BACKUP, from the page, from a menu and from its lines. Down goes into the open menu, Up and Down go over its lines.
-   Enter opens a manager or a page, Esc closes, and F10 comes to the menus from anywhere. A box with something in it, a date and a choice list keep Left and Right for themselves */
+   Enter opens a manager or a page, Esc goes one step back: first the lines of a manager close and the three names stay, then the menu closes. F10 comes to the menus from anywhere. A box with something in it, a date and a choice list keep Left and Right for themselves */
 function beside(b, by, into) {
   const l = $$('#tabs button').filter(x => x.offsetParent), to = l[(l.indexOf(b) + by + l.length) % l.length]; clearTimeout(hoverTimer); closeMenu(); byHover = false; to.focus(); if (to.dataset.menu) openMenu(to.dataset.menu, to, into);
 }
@@ -758,7 +758,7 @@ const ownSides = t => !!t.closest('select, [contenteditable]') || t.matches('inp
 document.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !user) return;
   const t = e.target, b = t.closest?.('#tabs button'), m = menuOf && t.closest?.('.menu'), by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], did = () => e.preventDefault(), at = () => menuOf || $('tabs').querySelector('[aria-current=true]') || $('tabs').querySelector('button');
-  if (e.key === 'Escape' && menuOf) { did(); closeMenu(true); }
+  if (e.key === 'Escape' && menuOf) { did(); const x = $('menu-' + menuOf.dataset.menu).querySelector('[data-fold][aria-expanded=true]'); if (x) { byHover = false; setFold(x, false); x.focus(); } else closeMenu(true); }
   else if (document.querySelector('dialog[open]')) return;
   else if (e.key === 'F10') { did(); at().focus(); }
   else if (by && !ownSides(t)) { did(); beside(b || at(), by, !!m); }

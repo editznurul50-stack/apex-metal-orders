@@ -31,7 +31,7 @@ if (window.ApexPhone) (() => {
     const d = [...document.querySelectorAll('dialog[open]')].pop();
     if (d) { if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close(); return true; }
     const m = document.querySelector('.menu:not([hidden])');
-    if (m) { tabs.querySelector('[aria-expanded=true]')?.click(); return true; }
+    if (m) { const x = m.querySelector('[data-fold][aria-expanded=true]'); if (x) x.click(); else tabs.querySelector('[aria-expanded=true]')?.click(); return true; }
     const home = document.querySelector('.mega [data-ord=entry]');
     if (!$('app').hidden && home.getAttribute('aria-current') !== 'true') { home.click(); return true; }
     return false;
