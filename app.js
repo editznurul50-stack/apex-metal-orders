@@ -115,11 +115,17 @@ combo('pmProduct', { items: prItems, pick: () => draw.inventory(), clear: () => 
 const q2 = t => `<span class="q l">${t}</span>`, q = (n, c) => `<span class="q ${c}">${num(n)}</span>`, note = o => o.note ? `<br><span class="note">${esc(o.note)}</span>` : '';
 const status = o => o.pend > 0 ? '<span class="q p">PENDING</span>' : '<span class="q g">COMPLETED</span>';
 const btn = (t, act, id, c = '') => `<button type="button" class="btn xs ${c}" data-act="${act}" data-id="${esc(id)}">${t}</button>`;
-/* with tap, the whole line can be pressed */
+const at = {}; /* the marked line of the stock report and of the window */
+function mark(id, focus, tr) {
+  const box = $(id), old = box.querySelector('tr.on'); tr ||= $$('tr.line', box).find(x => x.dataset.n === at[id]) || box.querySelector('tr.line'); if (!tr) return;
+  if (old) { old.classList.remove('on'); old.tabIndex = -1; old.removeAttribute('aria-current'); }
+  at[id] = tr.dataset.n; tr.classList.add('on'); tr.tabIndex = 0; tr.setAttribute('aria-current', 'true'); if (focus) tr.focus({ preventScroll: true });
+}
+/* with tap, one line is always marked, the Up and Down keys move the mark, and a line that has something to open can be pressed. tap is an action, or gives [action, id] for a line */
 function table(key, cols, rows, empty, tap) {
   if (!rows.length) return `<p class="empty">${empty}</p>`;
   const n = limits[key] || 200, a = c => ({ c: 'c', r: 'r' }[c[1]] || '');
-  return `<div class="scroll"><table><thead><tr>${cols.map(c => `<th class="${a(c)}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, n).map(r => `<tr${tap ? ` class="tap" tabindex="0" data-act="${tap}" data-id="${esc(r.id)}"` : ''}>${cols.map(c => `<td class="${a(c)} ${c[3] || ''}">${c[2](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rows.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="${key}">SHOW MORE (${num(rows.length - n)} left)</button>` : ''}`;
+  return `<div class="scroll"><table><thead><tr>${cols.map(c => `<th class="${a(c)}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, n).map(r => { const t = tap && (tap.call ? tap(r) : [tap, r.id]); return `<tr${tap ? ` class="line${t ? ' tap' : ''}" tabindex="-1" data-n="${esc(r.id)}"${t ? ` data-act="${t[0]}" data-id="${esc(t[1])}"` : ''}` : ''}>${cols.map(c => `<td class="${a(c)} ${c[3] || ''}">${c[2](r)}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>${rows.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="${key}">SHOW MORE (${num(rows.length - n)} left)</button>` : ''}`;
 }
 
 /* the three lists of Master Data */
@@ -230,15 +236,23 @@ function pendingWin() {
 /* the whole life of one product: every receive and every sale from the start until now, with the stock after each. The dates of the page do not count here */
 function stockWin() {
   const p = view().prods.get(win.key); if (!p) return false; let stock = p.opening;
-  const all = [...p.recv.map(r => ({ date: r.receive_date, at: r.created_at, in: +r.qty, no: r.voucher_no.trim() || '-' })), ...view().orders.filter(o => o.product_id === p.id).flatMap(o => o.ds.map(d => ({ date: d.delivery_date, at: d.created_at, out: +d.qty, o })))]
+  const all = [...p.recv.map(r => ({ id: r.id, date: r.receive_date, at: r.created_at, in: +r.qty, no: r.voucher_no.trim() || '-' })), ...view().orders.filter(o => o.product_id === p.id).flatMap(o => o.ds.map(d => ({ id: d.id, date: d.delivery_date, at: d.created_at, out: +d.qty, o })))]
     .sort((a, b) => a.date.localeCompare(b.date) || !!a.out - !!b.out || String(a.at).localeCompare(String(b.at))); /* on one day the goods come in first */
   all.forEach(x => { x.stock = stock = r3(stock + (x.in || 0) - (x.out || 0)); });
   const came = all.filter(x => x.in), sold = all.filter(x => x.out), dash = x => x || none;
   $('winTitle').textContent = `${p.code} - ${p.name}`; $('winTotal').hidden = true;
-  $('winInfo').innerHTML = [['Period', all.length ? `${dmy(all[0].date)} to ${dmy(all.at(-1).date)}` : '-'], ['Received', many(came.length, 'time')], ['Sales', many(sold.length, 'time')]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('');
+  $('winInfo').innerHTML = [['Period', all.length ? `${dmy(all[0].date)} to ${dmy(all.at(-1).date)}` : '-'], ['Received', many(came.length, 'time')], ['Sales', many(sold.length, 'time')]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('') + (sold.length ? '<div class="tip">Press a Sales line to see its bill</div>' : '');
   $('winTiles').innerHTML = [['Opening Stock', p.opening, ''], ['Total Received', sum(came, x => x.in), 'in'], ['Total Sales', sum(sold, x => x.out), 'out'], ['Closing Stock', p.stock, 'now']].map(([t, n, c]) => `<div class="tile ${c}"><small>${t}</small><b>${num(n)}</b></div>`).join('');
-  $('winTable').innerHTML = table('win', [['Date', 'l', x => dash(dmy(x.date)), 'nw'], ['Details', 'l', x => `<small class="under">${dmy(x.date)}</small>${x.first ? '<b>Opening Stock</b>' : x.in ? `<b>Received</b><small class="what">Voucher No: ${esc(x.no)}</small>` : `<b>Sales</b><small class="what">${esc(x.o.party)}<br>Marketer: ${esc(x.o.marketer)}</small>`}`], ['Received', 'c', x => x.in ? q(x.in, 'g') : none], ['Sales', 'c', x => x.out ? q(x.out, 'a') : none], ['Closing Stock', 'c', x => q(x.stock, x.stock > 0 ? 't' : 'p')]], [{ first: true, stock: p.opening }, ...all], '');
+  $('winTable').innerHTML = table('win', [['Date', 'l', x => dash(dmy(x.date)), 'nw'], ['Details', 'l', x => `<small class="under">${dmy(x.date)}</small>${x.first ? '<b>Opening Stock</b>' : x.in ? `<b>Received</b><small class="what">Voucher No: ${esc(x.no)}</small>` : `<b>Sales</b><small class="what"><span class="goto">${esc(x.o.party)}</span><br>Marketer: ${esc(x.o.marketer)}<br>Order Date: ${dmy(x.o.date)}</small>`}`], ['Received', 'c', x => x.in ? q(x.in, 'g') : none], ['Sales', 'c', x => x.out ? q(x.out, 'a') : none], ['Closing Stock', 'c', x => q(x.stock, x.stock > 0 ? 't' : 'p')]], [{ id: 'first', first: true, stock: p.opening }, ...all], '', x => x.out && ['viewBill', x.o.id]);
   return true;
+}
+/* the bill of one sale: every product of that order, with what was sold of each. Only to look at */
+function billWin() {
+  const [b] = bills(view().bills.get(win.key) || []); if (!b) return false; const worth = o => o.del * o.after, disc = o => num(o.disc) + '%';
+  $('winTitle').textContent = `Sales Bill: ${b.party}`; $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
+  $('winInfo').innerHTML = [['Order Date', dmy(b.date)], ['Marketer', b.marketer], ['Products', num(b.all)]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('') + `<div>${status(b)}</div>`;
+  $('winTable').innerHTML = table('win', [['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'], ['Product Name', 'l', o => `${esc(o.name)}${note(o)}${[...o.ds].sort((x, y) => x.delivery_date.localeCompare(y.delivery_date)).map(d => `<small class="what">Sales ${dmy(d.delivery_date)}: ${num(d.qty)} pcs</small>`).join('')}<small class="under">Order ${num(o.qty)}<br>Pending ${num(o.pend)}<br>Price ${num(o.price)}<br>Disc ${disc(o)}</small>`], ['Order Qty', 'c', o => q(o.qty, 'l')], ['Sales', 'c', o => q(o.del, 'a')], ['Pending', 'c', o => q(o.pend, o.pend > 0 ? 'p' : 'l')], ['Price', 'c', o => num(o.price)], ['Disc %', 'c', disc], ['After Disc', 'c', o => money(o.after)], ['Sales Value', 'r', o => `<b>${money(worth(o))}</b>`]], b.rows, '', () => null);
+  $('winTotal').innerHTML = `<span>Order Qty: ${num(b.qty)}</span><span>Sales: ${num(b.del)}</span><span>Pending: ${num(b.pend)}</span><span>Sales Value: <b>${money(sum(b.rows, worth))}</b></span>`; return true;
 }
 /* what one party is short of. The dates and the choice on the page count here too, the search does not */
 const requisitionOf = id => rowsOf.partyRequisition('').find(x => x.id === id);
@@ -260,10 +274,11 @@ function voucherWin() {
 /* the window of one order stays open while its products are changed, and shows every change */
 let win = null;
 function drawWin() {
-  if (!win) return; const d = $('win'), y = d.querySelector('.scroll')?.scrollTop || 0, show = () => { if (!d.open) d.showModal(); d.querySelector('.scroll').scrollTop = y; }; $('winTable').dataset.kind = win.kind;
+  if (!win) return; const d = $('win'), y = win.y ?? (d.querySelector('.scroll')?.scrollTop || 0), focus = win.y !== undefined || !d.open || $('winTable').contains(document.activeElement), show = () => { if (!d.open) d.showModal(); d.querySelector('.scroll').scrollTop = y; mark('winTable', focus); }; win.y = undefined; $('winTable').dataset.kind = win.kind;
   if (win.kind === 'history') return historyWin() ? show() : shutWin();
   if (win.kind === 'pending') return pendingWin() ? show() : shutWin();
   if (win.kind === 'stock') return stockWin() ? show() : shutWin();
+  if (win.kind === 'bill') return billWin() ? show() : backWin();
   if (win.kind === 'requisition') return requisitionWin() ? show() : shutWin();
   if (win.kind === 'receive') return voucherWin() ? show() : shutWin();
   const all = view().bills.get(win.key); if (!all) return shutWin(); $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
@@ -277,6 +292,8 @@ function drawWin() {
   show();
 }
 function shutWin() { win = null; if ($('win').open) $('win').close(); }
+/* a bill was opened from a product: closing it goes back to that product, to the same line */
+function backWin() { const b = win?.back; if (!b) return shutWin(); limits.win = b.n; at.winTable = b.at; win = { kind: b.kind, key: b.key, y: b.y }; drawWin(); }
 
 /* ---------- drawing ---------- */
 const draw = {
@@ -334,7 +351,7 @@ const draw = {
       $('pmTable').innerHTML = m.one ? table('movement', [[m.monthly ? 'Month' : 'Date', 'l', r => m.monthly ? monthName(r.key) : dmy(r.key), 'nw'], ...cols, ['Stock After', 'c', r => q(r.stock, r.stock > 0 ? 't' : 'p')]], m.one.rows, 'Nothing was received or sold in these dates.')
         : table('movement', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ...cols, ['Closing Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')], ['Action', 'c', p => btn('VIEW', 'viewProduct', p.id)]], m.list, 'Nothing was received or sold in these dates.');
     }
-    if (inv === 'stock') { $('stNote').textContent = $('stFrom').value || $('stTo').value ? 'Deliveries are counted on their delivery date.' : 'Showing all dates.'; $('stNote').textContent += ' Press a product to see all its receives and sales, from the start until now.'; $('stTable').innerHTML = table('stock', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening', 'c', p => num(p.opening)], ['Receive', 'c', p => q(p.receive, 'l')], ['Delivery', 'c', p => q(p.delivery, 'a')], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.', 'viewStock'); }
+    if (inv === 'stock') { $('stNote').textContent = $('stFrom').value || $('stTo').value ? 'Deliveries are counted on their delivery date.' : 'Showing all dates.'; $('stNote').textContent += ' Press a product to see all its receives and sales, from the start until now.' + (matchMedia('(pointer:fine)').matches ? ' Keys: Up, Down and Enter.' : ''); const held = $('stTable').contains(document.activeElement); $('stTable').innerHTML = table('stock', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening', 'c', p => num(p.opening)], ['Receive', 'c', p => q(p.receive, 'l')], ['Delivery', 'c', p => q(p.delivery, 'a')], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.', 'viewStock'); mark('stTable', held); }
   },
   master() {
     const v = view(), w = masters[mas], rows = masterRows(), all = v[mas].length;
@@ -456,7 +473,7 @@ const act = {
     if (w) await Promise.race([new Promise(ok => { const m = new MessageChannel(); m.port1.onmessage = ok; w.postMessage('refresh', [m.port2]); }), new Promise(ok => setTimeout(ok, 10000))]);
     location.reload();
   },
-  close: shut, closeWin: shutWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewStock(key) { if (String(getSelection()).trim()) return; win = { kind: 'stock', key }; delete limits.win; drawWin(); }, viewRq(key) { win = { kind: 'requisition', key }; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: 'receive', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
+  close: shut, closeWin: backWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewStock(key) { if (String(getSelection()).trim()) return; win = { kind: 'stock', key, y: 0 }; at.winTable = ''; delete limits.win; drawWin(); }, viewBill(id) { const o = view().orders.find(x => x.id === id); if (!o || String(getSelection()).trim()) return; win = { kind: 'bill', key: o.bill, y: 0, back: { kind: win.kind, key: win.key, n: limits.win, at: at.winTable, y: $('winTable').querySelector('.scroll').scrollTop } }; at.winTable = id; delete limits.win; drawWin(); }, viewRq(key) { win = { kind: 'requisition', key }; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: 'receive', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
   more(k) { limits[k] = (limits[k] || (k === 'report' || k === 'rqParty' ? 40 : 200)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
@@ -751,10 +768,11 @@ addEventListener('blur', () => { typed = ''; wrong = false; if (heard) { heard =
 $('dlg').addEventListener('close', () => { asking = heard = ''; });
 addEventListener('resize', () => closeMenu()); $('tabs').addEventListener('scroll', () => { if (menuOf) { const r = menuOf.getBoundingClientRect(), m = $('menu-' + menuOf.dataset.menu), h = $('head').getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; } }, { passive: true });
 document.addEventListener('click', e => {
+  const l = e.target.closest('tr.line'); if (l) mark(l.closest('#stTable, #winTable').id, true, l);
   const b = e.target.closest('button, tr.tap'); if (!b) return; const d = b.dataset;
   if (d.fold) { byHover = false; setFold(d.fold, b.getAttribute('aria-expanded') !== 'true'); return; }
   if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && byHover) byHover = false; else openMenu(d.menu, b); return; }
-  if (d.tab) go(() => tab = d.tab); else if (d.inv) go(() => { tab = 'inventory'; inv = d.inv; }); else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
+  if (d.tab) go(() => tab = d.tab); else if (d.inv) { at.stTable = ''; go(() => { tab = 'inventory'; inv = d.inv; }); if (inv === 'stock') mark('stTable', true); } else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
   else if (d.mas) go(() => { tab = 'master'; if (mas !== d.mas) { mas = d.mas; $('maSearch').value = ''; delete limits.master; } });
   else if (d.rq) go(() => { tab = 'inventory'; inv = 'requisition'; rqModes[rqView] = $('rqMode').value; rqView = d.rq; $('rqMode').value = rqModes[rqView]; });
   else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
@@ -780,7 +798,17 @@ $('oCart').addEventListener('input', e => { const x = cart.find(x => x.key === e
 $('oCart').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.cart) { e.preventDefault(); $('oProduct').focus(); } });
 $('oCart').addEventListener('change', drawCart);
 $('oQty').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('oDisc').focus(); $('oDisc').select(); } });
-$('stTable').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr.tap')) { e.preventDefault(); e.target.click(); } });
+/* Up, Down, Home and End move the marked line, Enter opens it. It also works from the search box of the stock report */
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter'].includes(e.key)) return;
+  const t = e.target, enter = e.key === 'Enter', d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && 'winTable' : tab === 'inventory' && inv === 'stock' && !$('app').hidden && !menuOf && 'stTable'; if (!id) return;
+  if (t.closest('[data-menu], .menu') || (enter && t.closest('button')) || (t.matches('input, select, textarea') && (t.id !== 'stSearch' || e.key === 'Home' || e.key === 'End'))) return;
+  if (t.id === 'stSearch') { clearTimeout(pending); draw.inventory(); } /* what was just typed counts at once */
+  let l = $$('tr.line', $(id)), i = l.findIndex(x => x.classList.contains('on')); if (i < 0) return; e.preventDefault();
+  if (enter) { if (!e.repeat) { l[i].focus({ preventScroll: true }); getSelection().removeAllRanges(); l[i].click(); } return; }
+  if (e.key === 'ArrowDown' && i === l.length - 1) { $(id).querySelector('.more')?.click(); l = $$('tr.line', $(id)); }
+  const to = l[{ ArrowDown: Math.min(i + 1, l.length - 1), ArrowUp: Math.max(i - 1, 0), Home: 0, End: l.length - 1 }[e.key]]; mark(id, true, to); to.scrollIntoView({ block: 'nearest' });
+});
 $('fgVoucher').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('fgProduct').focus(); } });
 $('autoDl').addEventListener('change', e => keep.set('apex_auto_download', e.target.checked ? '1' : '0'));
 
@@ -789,7 +817,8 @@ let day = today(); const DAILY = ['orderDate', 'dDate', 'fgDate', 'stFrom', 'stT
 DAILY.forEach(i => $(i).value = day);
 /* CHOOSE DATES starts from the dates that were on the screen */
 let shown = period(); $('pmPeriod').addEventListener('focus', () => { if ($('pmPeriod').value !== 'own') shown = period(); }); $('pmPeriod').addEventListener('change', () => { if ($('pmPeriod').value === 'own') { if (!$('pmFrom').value && !$('pmTo').value) [$('pmFrom').value, $('pmTo').value] = shown; } else shown = period(); });
-$('win').addEventListener('close', () => { win = null; });
+$('win').addEventListener('cancel', e => { if (win?.back) { e.preventDefault(); backWin(); } });
+$('win').addEventListener('close', () => { if (win?.back) backWin(); else win = null; });
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; } if (!user) return;
