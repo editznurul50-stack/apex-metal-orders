@@ -726,10 +726,10 @@ function goBack() {
   render(); atTop(); if (tab === 'inventory' && inv === 'stock') { mark('stTable', true); $('stTable').querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } scrollTo(0, p.y);
 }
 /* the lists that drop down from the names in the menu */
-let menuOf = null, byHover = false, hoverTimer = 0;
+let menuOf = null, byHover = false, bySelf = false, hoverTimer = 0;
 /* one main name of a menu is open at a time */
 function setFold(b, open) { $$('[data-fold]', b.closest('.menu')).forEach(x => { const on = open && x === b; x.setAttribute('aria-expanded', on); x.nextElementSibling.hidden = !on; }); if (open) b.nextElementSibling.lastElementChild.scrollIntoView({ block: 'nearest' }); }
-function closeMenu(back) { if (!menuOf) return; $('menu-' + menuOf.dataset.menu).hidden = true; menuOf.setAttribute('aria-expanded', 'false'); byHover = false; if (back) menuOf.focus({ preventScroll: true }); menuOf = null; }
+function closeMenu(back) { if (!menuOf) return; $('menu-' + menuOf.dataset.menu).hidden = true; menuOf.setAttribute('aria-expanded', 'false'); byHover = bySelf = false; if (back) menuOf.focus({ preventScroll: true }); menuOf = null; }
 /* both menus are as wide as the longest line of the two, with its keys, and a little more */
 function fitMenus() {
   const w = $$('.mega').map(m => { const was = m.hidden; m.classList.add('size'); m.hidden = false; const x = m.getBoundingClientRect().width; m.hidden = was; m.classList.remove('size'); return x; });
@@ -741,6 +741,12 @@ function openMenu(name, b, first) {
   const m = $('menu-' + name), h = $('head').getBoundingClientRect(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); fitMenus(); m.hidden = false; const f = m.querySelector('[data-fold]'); if (f) setFold(f, false); m.scrollTop = 0; const r = b.getBoundingClientRect(), top = r.bottom - h.top + 6;
   m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; m.style.top = top + 'px'; m.style.maxHeight = Math.max(130, innerHeight - r.bottom - 16) + 'px';
   b.setAttribute('aria-expanded', 'true'); menuOf = b; if (first) (m.querySelector('[aria-current=true]')?.closest('.grp') || m).querySelector('button').focus();
+}
+/* on a computer the menu of the first page is open as soon as the app opens. The first press on its name keeps it, and Tab goes to the boxes of the page as before */
+function firstMenu() {
+  if (!matchMedia('(min-width:601px) and (hover:hover)').matches || document.documentElement.classList.contains('phone') || document.querySelector('dialog[open]')) return;
+  const b = $('tabs').querySelector('[aria-current=true]') || $('tabs').querySelector('button'); b.focus({ preventScroll: true }); if (!b.dataset.menu) return;
+  openMenu(b.dataset.menu, b); bySelf = true; document.fonts?.ready.then(() => { if (menuOf) fitMenus(); });
 }
 /* a mouse that rests on the name opens the list too; leaving it closes the list only after a short wait */
 const later = (f, ms) => { clearTimeout(hoverTimer); hoverTimer = setTimeout(f, ms); };
@@ -758,7 +764,8 @@ const ownSides = t => !!t.closest('select, [contenteditable]') || t.matches('inp
 document.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !user) return;
   const t = e.target, b = t.closest?.('#tabs button'), m = menuOf && t.closest?.('.menu'), by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], did = () => e.preventDefault(), at = () => menuOf || $('tabs').querySelector('[aria-current=true]') || $('tabs').querySelector('button');
-  if (e.key === 'Escape' && menuOf) { did(); const x = $('menu-' + menuOf.dataset.menu).querySelector('[data-fold][aria-expanded=true]'); if (x) { byHover = false; setFold(x, false); x.focus(); } else closeMenu(true); }
+  if (e.key === 'Tab' && bySelf) { closeMenu(); document.activeElement.blur(); been[''] = null; }
+  else if (e.key === 'Escape' && menuOf) { did(); const x = $('menu-' + menuOf.dataset.menu).querySelector('[data-fold][aria-expanded=true]'); if (x) { byHover = false; setFold(x, false); x.focus(); } else closeMenu(true); }
   else if (document.querySelector('dialog[open]')) return;
   else if (e.key === 'F10') { did(); at().focus(); }
   else if (by && !ownSides(t)) { did(); beside(b || at(), by, !!m); }
@@ -829,7 +836,7 @@ document.addEventListener('click', e => {
   const l = e.target.closest('tr.line'); if (l) mark(l.closest('#stTable, #winTable').id, true, l);
   const b = e.target.closest('button, tr.tap'); if (!b) return; const d = b.dataset;
   if (d.fold !== undefined) { byHover = false; setFold(b, b.getAttribute('aria-expanded') !== 'true'); return; }
-  if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && byHover) byHover = false; else openMenu(d.menu, b); return; }
+  if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && (byHover || bySelf)) byHover = bySelf = false; else openMenu(d.menu, b); return; }
   if (d.tab) go(() => tab = d.tab); else if (d.inv) { go(() => { tab = 'inventory'; showInv(d.inv); at.stTable = ''; }); if (inv === 'stock') mark('stTable', true); } else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
   else if (d.ord) go(() => { tab = 'order'; showOrd(d.ord); });
   else if (d.mas) go(() => { tab = 'master'; showMas(d.mas); });
@@ -957,11 +964,11 @@ async function enter(u) {
   if (refused || user?.id === u.id) return; if (stale()) return void tired(); user = u; fresh(); notice = '';
   try {
     /* the app shows at once; the database itself gives nothing to an account that may not use the system */
-    $('login').hidden = true; $('app').hidden = false; $('loadStatus').textContent = 'Loading...'; joined = false;
+    $('login').hidden = true; $('app').hidden = false; $('loadStatus').textContent = 'Loading...'; joined = false; showKeys(); firstMenu();
     const lists = loadAll(); lists.catch(() => {}); const member = await run(sb.rpc('apex_is_member')); if (user?.id !== u.id) return;
     if (!member) { notice = 'This account may not use this system.'; refused = true; leave(); try { await sb.auth.signOut({ scope: 'local' }); } finally { setTimeout(() => { refused = false; }, 0); } return; }
-    await lists; if (user?.id !== u.id) return; bringCart(); showKeys(); nightly();
-    sb.auth.getUser().then(({ data }) => { if (user && data?.user?.id === user.id) { user = data.user; showKeys(); } }, () => {}); /* shortcuts changed on another computer */
+    await lists; if (user?.id !== u.id) return; bringCart(); showKeys(); if (menuOf) fitMenus(); nightly();
+    sb.auth.getUser().then(({ data }) => { if (user && data?.user?.id === user.id) { user = data.user; showKeys(); if (menuOf) fitMenus(); } }, () => {}); /* shortcuts changed on another computer */
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { arrived++; if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe(linked);
   } catch (e) { user = null; document.documentElement.classList.remove('opening'); $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
