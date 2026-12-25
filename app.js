@@ -159,8 +159,8 @@ const rowsOf = {
     return view().orders.filter(o => o.pend > 0 && (!mk || o.marketer_id === mk) && (!a || o.date >= a) && (!b || o.date <= b) && has(s, o.party, o.code, o.name, o.marketer)).sort(by);
   },
   /* COMPLETED means every product of the order is delivered */
-/* an order stays in Pending Delivery with all its products until the last one is delivered, then it is in Completed Delivery */
-  delivery() { const pend = dl === 'pending', p = pend && combos.dParty.get(), v = view(), open = new Set(v.orders.filter(o => o.pend > 0).map(o => o.bill)); return v.orders.filter(o => open.has(o.bill) === pend && (!p || o.party_id === p.id) && has($('dlSearch').value, o.party, o.marketer, o.code, o.name)).reverse(); },
+/* product by product: what is fully delivered is in Completed Delivery at once, the rest of the same order stays in Pending Delivery */
+  delivery() { const pend = dl === 'pending', p = pend && combos.dParty.get(), v = view(); return v.orders.filter(o => o.pend > 0 === pend && (!p || o.party_id === p.id) && has($('dlSearch').value, o.party, o.marketer, o.code, o.name)).reverse(); },
   report: () => view().orders.filter(o => o.pend > 0 && pick('rMarketer', 'rParty')(o)),
   history: () => view().orders.filter(pick('hMarketer', 'hParty')).sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i),
   receive() { const a = $('fgFrom').value, b = $('fgTo').value; return received().filter(r => (!a || r.receive_date >= a) && (!b || r.receive_date <= b) && has($('fgSearch').value, r.code, r.name, r.voucher_no)); },
@@ -288,10 +288,10 @@ function drawWin() {
   if (win.kind === 'slip') return voucherWin() ? show() : backWin();
   if (win.kind === 'requisition') return requisitionWin() ? show() : shutWin();
   if (win.kind === 'receive') return voucherWin() ? show() : shutWin();
-  const all = view().bills.get(win.key); if (!all) return shutWin(); $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
+  const all = view().bills.get(win.key)?.filter(o => win.kind === 'order' || o.pend > 0 === win.pend); if (!all?.length) return shutWin(); $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
   const [b] = bills(all), order = win.kind === 'order', code = ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'];
   const name = more => ['Product Name', 'l', o => `${esc(o.name)}${order ? note(o) : ''}<small class="under">${more(o)}</small>`], qty = [['Order Qty', 'c', o => q(o.qty, 't')], [order ? 'Delivered' : 'Del Qty', 'c', o => q(o.del, 'l')], [order ? 'Pending' : 'Pend Qty', 'c', o => q(o.pend, o.pend > 0 ? 'p' : 'l')]], short = o => `Order ${num(o.qty)}<br>Delivered ${num(o.del)}`;
-  $('winTitle').textContent = b.party; $('winInfo').innerHTML = [['Order Date', dmy(b.date)], ['Marketer', b.marketer], ['Products', num(b.all)], ...(order ? [] : [['Last Delivery', dmy(b.last) || '-']])].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('') + (order ? '' : `<div>${status(b)}</div>`);
+  $('winTitle').textContent = b.party; $('winInfo').innerHTML = [['Order Date', dmy(b.date)], ['Marketer', b.marketer], ['Products', items(b)], ...(order ? [] : [['Last Delivery', dmy(b.last) || '-']])].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('') + (order ? '' : `<div>${status(b)}</div>`);
   $('winTable').innerHTML = table('win', order
     ? [code, name(o => `${short(o)}<br>Price ${num(o.price)}<br>Disc ${num(o.disc)}%<br>Value ${money(o.value)}`), ...qty, ['Price', 'c', o => num(o.price)], ['Disc %', 'c', o => `<span class="q l">${num(o.disc)}%</span>`], ['After Disc', 'c', o => money(o.after)], ['Pending Value', 'r', o => `<b>${money(o.value)}</b>`], ['Action', 'c', o => `<div class="row">${btn('EDIT', 'editOrder', o.id)}${btn('X', 'delOrder', o.id, 'red')}</div>`]]
     : [code, name(o => `${short(o)}${o.ds.length ? `<br>Last ${dmy(last([o]))}` : ''}`), ...qty, ['Last Delivery', 'c', o => dmy(last([o])) || none, 'nw'], ['Status', 'c', status], ['Action', 'c', o => btn('EDIT', 'editDelivery', o.id)]], b.rows, '');
@@ -458,7 +458,7 @@ const forms = {
     const pa = combos.dParty.get(), pr = $('dProduct').value, qty = nq('dQty'), d = $('dDate').value;
     need(pa, 'Select a party.', 'dParty'); need(pr, 'Select a pending product.', 'dProduct'); need(qty > 0, 'Enter the quantity.', 'dQty'); need(d <= today(), 'The delivery date is in the future.', 'dDate');
     const got = [].concat(await run(sb.rpc('apex_deliver', { p_party: pa.id, p_product: pr, p_qty: qty, p_date: d }))); put('deliveries', got); $('dQty').value = '';
-    const full = got.some(x => { const o = DB.orders.get(x?.order_id); return o && view().bills.get(o.order_date + '|' + o.party_id)?.every(y => y.pend <= 0); }); return full ? 'Delivery saved. The order is now in Completed Delivery.' : 'Delivery saved';
+    const full = got.some(x => view().orders.find(o => o.id === x?.order_id)?.pend <= 0); return full ? 'Delivery saved. This product is now in Completed Delivery.' : 'Delivery saved';
   },
   fReceive: async () => {
     const pr = combos.fgProduct.get(), qty = nq('fgQty'), d = $('fgDate').value;
@@ -488,7 +488,7 @@ const act = {
     if (w) await Promise.race([new Promise(ok => { const m = new MessageChannel(); m.port1.onmessage = ok; w.postMessage('refresh', [m.port2]); }), new Promise(ok => setTimeout(ok, 10000))]);
     location.reload();
   },
-  close: shut, closeWin: backWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewStock(key) { if (String(getSelection()).trim()) return; win = { kind: 'stock', key, y: 0 }; at.winTable = ''; delete limits.win; drawWin(); }, viewBill(id) { const o = view().orders.find(x => x.id === id); if (o) opened('bill', o.bill, id); }, viewSlip(id) { const r = DB.receives.get(id); if (r) opened('slip', voucherKey(r), id); }, viewRq(key) { win = { kind: 'requisition', key }; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: 'receive', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
+  close: shut, closeWin: backWin, viewOrder(key) { win = { kind: 'order', key }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewStock(key) { if (String(getSelection()).trim()) return; win = { kind: 'stock', key, y: 0 }; at.winTable = ''; delete limits.win; drawWin(); }, viewBill(id) { const o = view().orders.find(x => x.id === id); if (o) opened('bill', o.bill, id); }, viewSlip(id) { const r = DB.receives.get(id); if (r) opened('slip', voucherKey(r), id); }, viewRq(key) { win = { kind: 'requisition', key }; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: 'receive', key }; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key, pend: dl === 'pending' }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
   more(k) { limits[k] = (limits[k] || first(k)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
@@ -537,7 +537,7 @@ const act = {
         const ch = ds.map((d, i) => ({ d, qty: nq('dqty-' + i) || 0, date: $('ddate-' + i).value })).filter(x => x.qty !== +x.d.qty || x.date !== x.d.delivery_date).sort((a, b) => (a.qty - a.d.qty) - (b.qty - b.d.qty));
         need(ch.every(x => x.qty >= 0 && x.date), 'Enter a date and a quantity.');
         for (const x of ch) if (!x.qty) { await run(sb.from('apex_deliveries').delete().eq('id', x.d.id)); drop('deliveries', x.d.id); } else put('deliveries', await run(sb.from('apex_deliveries').update({ qty: x.qty, delivery_date: x.date }).eq('id', x.d.id).select()));
-        const n = $('dqty-new') && nq('dqty-new'); if (n > 0) put('deliveries', await run(sb.from('apex_deliveries').insert({ order_id: id, qty: n, delivery_date: $('ddate-new').value || today() }).select())); return 'Delivery updated';
+        const n = $('dqty-new') && nq('dqty-new'); if (n > 0) put('deliveries', await run(sb.from('apex_deliveries').insert({ order_id: id, qty: n, delivery_date: $('ddate-new').value || today() }).select())); const done = view().orders.find(x => x.id === id)?.pend <= 0; return 'Delivery updated' + (done === (o.pend <= 0) ? '' : `. This product is now in ${done ? 'Completed' : 'Pending'} Delivery.`);
       } });
   },
   editOpening(id) { const p = view().prods.get(id); dialog('Edit Opening Stock', `<div class="info">${esc(p.code)} - ${esc(p.name)}</div>${field('eOpen', 'Opening Qty', p.opening, 'type="number" inputmode="decimal" step="any" required')}`, { ok: 'UPDATE', save: async () => { put('products', await run(sb.from('apex_products').update({ opening_qty: nq('eOpen') }).eq('id', id).select())); return 'Opening stock saved'; } }); },
@@ -656,7 +656,7 @@ const reports = {
   },
   delivery() {
     const pend = dl === 'pending', all = deliveries(), g = all.flatMap(m => m.list), t = tally(g.flatMap(b => b.rows)), name = pend ? 'Pending Delivery' : 'Completed Delivery', text = $('dlSearch').value.trim(), state = o => o.pend > 0 ? 'PENDING' : 'COMPLETED', p = (...x) => pend ? x : [];
-    return { n: g.length, title: name.toUpperCase(), file: name.replace(' ', '_'), landscape: true, info: `${stamp()} | Party: ${pend && combos.dParty.get()?.label || 'All'}${text ? ` | Search: ${text}` : ''}`, tiles: facts(t), parts: [
+    return { n: g.length, title: name.toUpperCase(), file: name.replace(' ', '_'), landscape: true, info: `${stamp()} | Party: ${pend && combos.dParty.get()?.label || 'All'}${text ? ` | Search: ${text}` : ''}`, tiles: [...facts(t).slice(0, 3), ['Products', num(t.n)]], parts: [
       { name, heading: name.toUpperCase(), cols: [C('Party Name', 42), C('Order Date', 15, 'c'), C('Products', 13, 'c'), C('Order Qty', 13, 'c'), C('Del Qty', 13, 'c'), ...p(C('Pend Qty', 13, 'c')), C('Last Delivery', 16, 'c')], sections: all.map(m => ({ bars: [`MARKETER: ${m.marketer} | Orders: ${num(m.list.length)} | Delivered: ${num(m.del)}${pend ? ` | Pending: ${num(m.pend)}` : ''}`], rows: m.list.map(b => [b.party, dmy(b.date), count(b), b.qty, b.del, ...p(b.pend), dmy(b.last)]), total: ['Subtotal', '', '', m.qty, m.del, ...p(m.pend), ''] })), grand: `GRAND TOTAL | Orders: ${num(g.length)} | Order Qty: ${num(t.qty)} | Delivered: ${num(t.del)}${pend ? ` | Pending: ${num(t.pend)}` : ''}` },
       { name: 'Products', heading: 'PRODUCTS OF EACH ORDER', cols: [C('Code', 13, 'c'), C('Product Name', 46), C('Order Qty', 13, 'c'), C('Del Qty', 13, 'c'), C('Pend Qty', 13, 'c'), C('Last Delivery', 15, 'c'), C('Status', 16, 'c')], sections: g.map(b => ({ bars: [`${dmy(b.date)} | ${b.party} | ${b.marketer} | Products: ${items(b)} | ${state(b)}`], rows: inside(b).map(o => [o.code, o.name, o.qty, o.del, o.pend, dmy(last([o])), state(o)]), total: ['', 'Subtotal', b.qty, b.del, b.pend, '', ''] })), grand: `GRAND TOTAL | Order Qty: ${num(t.qty)} | Delivered: ${num(t.del)} | Pending: ${num(t.pend)}` }] };
   },
