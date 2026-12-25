@@ -177,3 +177,4 @@ dialog.win[open]{display:flex;flex-direction:column}.win>*{flex:none}#winTable{f
 #fgList td{overflow-wrap:anywhere}@media(max-width:600px){#fgList :is(th,td){padding:9px 7px;font-size:13px}#fgList .btn{padding:0 11px}#fgList .q{padding:3px 9px;font-size:13px}#fgList :is(th,td):nth-child(3){display:none}#winTable[data-kind=receive] :is(th,td){display:table-cell}}
 @media(max-width:380px){#fgList :is(th,td),#winTable[data-kind=receive] :is(th,td){padding-left:4px;padding-right:4px}#fgList .btn,#winTable[data-kind=receive] .btn{padding:0 8px}}
 @media(max-width:340px){#fgList :is(th,td),#winTable[data-kind=receive] :is(th,td){padding-left:2px;padding-right:2px;font-size:12px}#winTable[data-kind=receive] .btn{padding:0 6px}}
+#fgList td .row{flex-wrap:nowrap;justify-content:center;gap:6px}@media(max-width:600px){#fgList td .row{flex-direction:column;align-items:stretch}}

@@ -288,7 +288,7 @@ const draw = {
     if (inv === 'opening') $('opTable').innerHTML = table('opening', [['Product Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening Qty', 'c', p => q(p.opening, 'l')], ['Current Stock', 'c', p => q(p.stock, p.stock > 0 ? 't' : 'p')], ['Action', 'c', p => btn('EDIT', 'editOpening', p.id)]], view().products.filter(p => has($('opSearch').value, p.code, p.name)), 'No products yet. Add them in Master Data.');
     if (inv === 'receive') {
       const r = rowsOf.receive(), g = vouchers(r); $('fgCount').textContent = `${many(g.length, 'Voucher')}, ${many(r.length, 'Product')}`;
-      $('fgList').innerHTML = table('receive', [['Date', 'l', v => dmy(v.date), 'nw'], ['Voucher No', 'l', v => `<b>${esc(v.no)}</b><small class="under">Products: ${items(v)}</small>`], ['Products', 'c', v => q2(items(v))], ['Total Qty', 'c', v => q(v.qty, 't')], ['Action', 'c', v => btn('VIEW', 'viewVoucher', v.key)]], g, 'No finish goods here.');
+      $('fgList').innerHTML = table('receive', [['Date', 'l', v => dmy(v.date), 'nw'], ['Voucher No', 'l', v => `<b>${esc(v.no)}</b><small class="under">Products: ${items(v)}</small>`], ['Products', 'c', v => q2(items(v))], ['Total Qty', 'c', v => q(v.qty, 't')], ['Action', 'c', v => `<div class="row">${btn('VIEW', 'viewVoucher', v.key)}${btn('DELETE', 'delVoucher', v.key, 'red')}</div>`]], g, 'No finish goods here.');
       $('fgTotal').innerHTML = `<span>Total Vouchers: ${num(g.length)}</span><span>Total Received Qty: <b>${num(sum(r, x => x.qty))}</b></span>`;
     }
     if (inv === 'requisition') {
@@ -473,6 +473,15 @@ const act = {
   editOpening(id) { const p = view().prods.get(id); dialog('Edit Opening Stock', `<div class="info">${esc(p.code)} - ${esc(p.name)}</div>${field('eOpen', 'Opening Qty', p.opening, 'type="number" inputmode="decimal" step="any" required')}`, { ok: 'UPDATE', save: async () => { put('products', await run(sb.from('apex_products').update({ opening_qty: nq('eOpen') }).eq('id', id).select())); return 'Opening stock saved'; } }); },
   editReceive(id) { const r = DB.receives.get(id), p = DB.products.get(r.product_id); dialog('Edit Finish Goods', `<div class="info">${esc(p.code)} - ${esc(p.name)}</div><div class="g2">${field('eRq', 'Qty', +r.qty, numeric)}${field('eRd', 'Date', r.receive_date, `type="date" max="${today()}" required`)}</div>${field('eRv', 'Voucher No', r.voucher_no, 'maxlength="60"')}`, { ok: 'UPDATE', save: async () => { need(nq('eRq') > 0, 'Enter the quantity.', 'eRq'); put('receives', await run(sb.from('apex_receives').update({ qty: nq('eRq'), receive_date: $('eRd').value, voucher_no: $('eRv').value.trim() }).eq('id', id).select())); return 'Finish goods changed'; } }); },
   delReceive(id) { const r = DB.receives.get(id), p = DB.products.get(r.product_id); sure('Delete this entry?', `${esc(p.code)} - ${esc(p.name)}, ${num(r.qty)} pcs, voucher ${esc(r.voucher_no)}.`, 'DELETE', async () => { await run(sb.from('apex_receives').delete().eq('id', id)); drop('receives', id); return 'Entry deleted'; }); },
+  /* the whole voucher at once, also the products that a search hides. The database refuses it, all or nothing, when goods of it are already delivered */
+  delVoucher(key) {
+    const [v] = vouchers(received().filter(r => r.key === key)); if (!v) return; const ids = v.rows.map(r => r.id);
+    dialog('Delete this whole voucher?', `<div class="info">Voucher No: ${esc(v.no)}<br>Receive Date ${dmy(v.date)} | Total Qty ${num(v.qty)}</div><p class="muted"><b>${ids.length === 1 ? '1 product' : `All ${num(ids.length)} products`} will be deleted, and the stock goes down by these quantities:</b></p><ul class="dellist">${v.rows.map(r => `<li><b>${esc(r.code)}</b> - ${esc(r.name)}, ${num(r.qty)} pcs</li>`).join('')}</ul>`, { ok: 'DELETE', danger: true, save: async () => {
+      const { error } = await sb.from('apex_receives').delete().in('id', ids);
+      if (error) throw /not enough stock/i.test(error.message) ? new Error(`${error.message} These goods are already delivered, so nothing was deleted.`) : error;
+      ids.forEach(id => drop('receives', id)); return 'Voucher deleted';
+    } });
+  },
   addMaster: (id, m) => act.editMaster(mas + ':', m),
   /* the panel on the right: with an id it changes that line, without one it adds a new line */
   editMaster(k, m) {
