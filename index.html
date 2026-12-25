@@ -10,9 +10,9 @@
 <title>APEX Metal Industries</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://kkdvbwsoqkfrgbwdxeyg.supabase.co" crossorigin>
-<link rel="stylesheet" href="app.css?v=5b9e9779bf">
-<link rel="stylesheet" href="phone.css?v=594cd7a200">
-<meta name="files" content="07767f1fbb">
+<link rel="stylesheet" href="app.css?v=5c70ced5b7">
+<link rel="stylesheet" href="phone.css?v=430d2f204e">
+<meta name="files" content="082ad9f8fd">
 <script src="config.js?v=043fe64b68"></script>
 <script src="start.js?v=260518ca73"></script>
 </head>
@@ -47,21 +47,28 @@
   <div class="brand"><h1><img class="mark" src="logo-white.svg" alt="APEX METAL INDUSTRIES" width="256" height="60"></h1><p>Order, Delivery &amp; Inventory System</p></div>
   <div class="row"><span id="loadStatus" class="pill glass" role="status">Loading...</span><button id="update" class="btn alert" data-act="update" hidden>NEW VERSION - REFRESH</button><button class="btn white" data-act="backupNow">BACKUP</button><button class="btn dark" data-act="pickFiles">RESTORE</button><button class="btn glass keysbtn" data-act="shortcuts">SHORTCUTS</button><button class="btn glass" data-act="account">ACCOUNT</button></div>
 </header>
-<nav id="tabs" class="tabs" aria-label="Sections">
-  <button data-tab="order">ORDER ENTRY</button><button data-tab="delivery" data-menu="delivery" aria-controls="menu-delivery" aria-expanded="false">DELIVERY ENTRY</button><button data-tab="report" data-menu="report" aria-controls="menu-report" aria-expanded="false">PENDING REPORT</button><button data-tab="history">ORDER HISTORY</button><button data-tab="inventory" data-menu="inventory" aria-controls="menu-inventory" aria-expanded="false">INVENTORY</button><button data-tab="master" data-menu="master" aria-controls="menu-master" aria-expanded="false">MASTER DATA</button><button data-tab="backup">BACKUP</button>
+<nav id="tabs" class="tabs main" aria-label="Sections">
+  <button data-menu="sales" aria-controls="menu-sales" aria-expanded="false">SALES</button><button data-menu="inventory" aria-controls="menu-inventory" aria-expanded="false">INVENTORY</button><button data-tab="backup">BACKUP</button>
 </nav>
-<div id="menu-delivery" class="menu" role="group" aria-label="Delivery entry" hidden><button data-dl="completed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.500 12a8.500 8.500 0 1 1-4-7.200M8.500 11.500l3 3L20.500 5.500"/></svg><span><b>Completed Delivery</b><small>Products that are fully delivered</small></span></button><button data-dl="pending"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17M12 7.500V12l3 2"/></svg><span><b>Pending Delivery</b><small>Enter deliveries, products still to deliver</small></span></button></div>
-<div id="menu-report" class="menu" role="group" aria-label="Pending report" hidden><button data-rv="grouped"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.500-6s6.500 2.400 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2.200.8 3.500 2.800 3.500 5.500"/></svg><span><b>Marketer Wise Party Wise</b><small>Pending orders of each party</small></span></button><button data-rv="summary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8.500 16v-4M13 16V8M17.500 16v-6"/></svg><span><b>All Market Summary</b><small>Total pending of each product</small></span></button></div>
-<div id="menu-master" class="menu" role="group" aria-label="Master data" hidden><button data-mas="products"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 11.500V4.500a1 1 0 0 1 1-1h7l9 9-8 8zM8 8h.1"/></svg><span><b>Products</b><small>Code, name and price</small></span></button><button data-mas="parties"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v10.500h16V10M3 10l2-6.500h14L21 10zM9.500 20.500V15h5v5.500"/></svg><span><b>Parties</b><small>Each party and its marketer</small></span></button><button data-mas="marketers"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.500-6s6.500 2.400 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2.200.8 3.500 2.800 3.500 5.500"/></svg><span><b>Marketers</b><small>The names of your marketers</small></span></button></div>
-<div id="menu-inventory" class="menu" role="group" aria-label="Inventory" hidden><button data-inv="opening"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 8 12 3.500 20.500 8v8L12 20.500 3.500 16zM3.500 8l8.500 4.500L20.500 8M12 12.500v8"/></svg><span><b>Opening Stock</b><small>Stock you started with</small></span></button><button data-inv="receive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500v10.500M7.500 10l4.500 4.500 4.500-4.500M4 15.500v4.500h16v-4.500"/></svg><span><b>Finish Goods Receive</b><small>Goods added by voucher</small></span></button><button data-fold="ledger" aria-expanded="false" aria-controls="fold-ledger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.500h11.500a2.500 2.500 0 0 1 2.500 2.500v13H7.500A2.500 2.500 0 0 1 5 17.500zM5 17.500A2.500 2.500 0 0 1 7.500 15H19M9 8.500h6"/></svg><span><b>Stock Ledger</b><small>Requisition and stock report</small></span></button><div id="fold-ledger" class="fold" role="group" aria-label="Stock Ledger" hidden><button data-fold="requisition" aria-expanded="false" aria-controls="fold-requisition"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5H6v15.500h12V5h-2.500M9 3.500h6V7H9zM9.500 12h5M9.500 16h5"/></svg><span><b>Product Requisition</b><small>What is short for the orders</small></span></button><div id="fold-requisition" class="fold" role="group" aria-label="Product Requisition" hidden><button data-rq="party"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c0-4 3.300-6.500 7.500-6.500s7.500 2.500 7.500 6.500"/></svg><span><b>Party Wise Requisition</b><small>Short quantity by party</small></span></button><button data-rq="product"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.200 6h.1M4.200 12h.1M4.200 18h.1"/></svg><span><b>Product Wise Requisition</b><small>Short quantity by product</small></span></button></div><button data-inv="stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 20.500v-11L12 4l8.500 5.500v11M8 20.500V13h8v7.500M8 16.700h8"/></svg><span><b>Stock Report</b><small>What is in stock now</small></span></button><button data-inv="movement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7.500 14.500l4-4.500 3 3 5-6"/></svg><span><b>Product Report</b><small>Received and sales by day or month</small></span></button></div></div>
+<div id="menu-sales" class="menu mega" role="group" aria-label="Sales" hidden>
+  <div class="grp" role="group" aria-label="Entry Manager"><button data-fold aria-expanded="false"><b>Entry Manager</b></button><div class="sub" hidden><button data-ord="entry"><b>Order Entry</b></button><button data-dl="entry"><b>Delivery Entry</b></button></div></div>
+  <div class="grp" role="group" aria-label="Report Manager"><button data-fold aria-expanded="false"><b>Report Manager</b></button><div class="sub" hidden><button data-ord="list"><b>Order List</b></button><button data-dl="completed"><b>Completed Delivery</b></button><button data-dl="pending"><b>Pending Delivery</b></button><button data-rv="grouped"><b>Marketer Wise Pending</b></button><button data-rv="summary"><b>Product Wise Pending</b></button><button data-tab="history"><b>Order History</b></button></div></div>
+  <div class="grp" role="group" aria-label="Edit Manager"><button data-fold aria-expanded="false"><b>Edit Manager</b></button><div class="sub" hidden><button data-ord="edit"><b>Edit Order</b></button><button data-dl="edit"><b>Edit Delivery</b></button><button data-mas="parties"><b>Edit Customer</b></button><button data-mas="marketers"><b>Edit Marketer</b></button></div></div>
+</div>
+<div id="menu-inventory" class="menu mega" role="group" aria-label="Inventory" hidden>
+  <div class="grp" role="group" aria-label="Entry Manager"><button data-fold aria-expanded="false"><b>Entry Manager</b></button><div class="sub" hidden><button data-inv="opening"><b>Opening Stock</b></button><button data-inv="receive"><b>Finish Goods Receipt</b></button></div></div>
+  <div class="grp" role="group" aria-label="Report Manager"><button data-fold aria-expanded="false"><b>Report Manager</b></button><div class="sub" hidden><button data-inv="receives"><b>Product Receive List</b></button><button data-inv="stock"><b>Stock Report</b></button><button data-inv="movement"><b>Product Report</b></button><button data-rq="party"><b>Party Wise Requisition</b></button><button data-rq="product"><b>Product Wise Requisition</b></button></div></div>
+  <div class="grp" role="group" aria-label="Edit Manager"><button data-fold aria-expanded="false"><b>Edit Manager</b></button><div class="sub" hidden><button data-inv="editReceive"><b>Edit Receive</b></button><button data-mas="products"><b>Edit Product</b></button></div></div>
+</div>
 </div>
 
 <main>
+<p id="where" class="where"></p>
 <section id="tab-order" hidden>
+  <div id="ordEntry">
   <div class="card bar"><b class="lbl">Order Date</b><input type="date" id="orderDate" class="in auto" aria-label="Order date"><button class="btn sm" data-act="today">TODAY</button><button class="btn sm dark" data-act="yesterday">YESTERDAY</button><span id="orderDateShow" class="tag"></span></div>
-  <div class="split">
     <form class="card" id="fOrder">
-      <h2>Create New Order</h2>
+      <h2>Create New Order</h2><div class="two"><div>
       <label>Marketer Name<span class="combo"><input id="oMarketer" class="in" placeholder="Type, then Arrow + Enter"></span></label>
       <label>Party Name<span class="combo"><input id="oParty" class="in" placeholder="Type, then Arrow + Enter"></span></label>
       <label>Product Code<span class="combo"><input id="oProduct" class="in" placeholder="Code or name, then Arrow + Enter"></span></label>
@@ -71,39 +78,39 @@
       <div id="oCalc" class="calc" hidden></div>
       <p class="err" role="alert"></p>
       <button class="btn wide white" value="add">+ ADD PRODUCT</button>
+      </div><div>
       <div id="oCart" class="cart"></div>
       <p class="err" role="alert"></p>
       <button id="oSubmit" class="btn wide">SUBMIT ORDER</button>
+      </div></div>
     </form>
-    <div class="card">
-      <div class="head"><h2>Order List</h2><div class="row"><span id="oeCount" class="tag"></span><button class="btn xl" data-xls="orders">EXCEL</button><button class="btn pdf" data-pdf="orders">PDF</button></div></div>
-      <div class="filters"><input id="oeSearch" class="in grow" type="search" placeholder="Search Party / Product / Marketer" aria-label="Search orders" data-f="order"><select id="oeMarketer" class="in" aria-label="Marketer" data-f="order"></select><select id="oeDate" class="in" aria-label="Dates" data-f="order"><option value="all">All Dates</option><option value="selected">Selected Order Date</option><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="range">Date Range</option></select><select id="oeSort" class="in" aria-label="Sort" data-f="order"><option value="new">Newest First</option><option value="old">Oldest First</option><option value="party">Party A-Z</option><option value="qty">Qty High-Low</option><option value="value">Value High-Low</option></select><button class="btn sm dark" data-act="clearOe">CLEAR FILTER</button>
+  </div>
+    <div class="card" id="ordList">
+      <div class="head"><h2 id="oeTitle">Order List</h2><div class="row"><span id="oeCount" class="tag"></span><button class="btn xl" data-xls="orders">EXCEL</button><button class="btn pdf" data-pdf="orders">PDF</button></div></div>
+      <div class="filters"><input id="oeSearch" class="in grow" type="search" placeholder="Search Party / Product / Marketer" aria-label="Search orders" data-f="order"><select id="oeMarketer" class="in" aria-label="Marketer" data-f="order"></select><select id="oeDate" class="in" aria-label="Dates" data-f="order"><option value="all">All Dates</option><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="range">Date Range</option></select><select id="oeSort" class="in" aria-label="Sort" data-f="order"><option value="new">Newest First</option><option value="old">Oldest First</option><option value="party">Party A-Z</option><option value="qty">Qty High-Low</option><option value="value">Value High-Low</option></select><button class="btn sm dark" data-act="clearOe">CLEAR FILTER</button>
       <span id="oeRange" class="row" hidden><b class="lbl">From</b><input type="date" id="oeFrom" class="in auto" aria-label="From" data-f="order"><b class="lbl">To</b><input type="date" id="oeTo" class="in auto" aria-label="To" data-f="order"></span></div>
       <div id="oeTable"></div><div id="oeTotal" class="total"></div>
-      <h2 class="mt">Party Wise Summary</h2><div id="oeParty"></div>
+      <div id="oeSum"><h2 class="mt">Party Wise Summary</h2><div id="oeParty"></div></div>
     </div>
-  </div>
 </section>
 
 <section id="tab-delivery" hidden>
-  <div class="split" id="dlSplit">
     <form class="card" id="fDelivery">
-      <h2>Delivery Entry</h2>
+      <h2>Delivery Entry</h2><div class="boxes">
       <label>Delivery Date<input type="date" id="dDate" class="in" required></label>
       <label>Marketer Name<span class="combo"><input id="dMarketer" class="in" placeholder="Type, then Arrow + Enter"></span></label>
       <label>Party Name<span class="combo"><input id="dParty" class="in" placeholder="Type, then Arrow + Enter"></span></label>
       <label>Pending Product<select id="dProduct" class="in"><option value="">Select a party first</option></select></label>
       <div id="dInfo" class="info" hidden></div>
-      <label>Qty<input id="dQty" class="in" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label>Qty<input id="dQty" class="in" type="number" inputmode="decimal" min="0" step="any"></label></div>
       <p class="err" role="alert"></p>
       <button class="btn wide">CONFIRM</button>
     </form>
-    <div class="card">
+    <div class="card" id="dlList">
       <div class="head"><h2 id="dlTitle"></h2><div class="row"><span id="dlCount" class="tag"></span><button class="btn xl" data-xls="delivery">EXCEL</button><button class="btn pdf" data-pdf="delivery">PDF</button></div></div>
       <div class="filters"><input id="dlSearch" class="in grow" type="search" placeholder="Search Party / Marketer / Code / Product Name" aria-label="Search deliveries" data-f="delivery"><button class="btn sm dark" data-act="clearDl">CLEAR</button></div>
       <div id="dlTable"></div>
     </div>
-  </div>
 </section>
 
 <section id="tab-report" hidden>
@@ -121,8 +128,8 @@
 <section id="tab-inventory" hidden>
   <div class="card" id="inv-opening" hidden><div class="head"><h2>Opening Stock</h2><div class="row"><button class="btn sm" data-act="pickOpening">IMPORT EXCEL</button><button class="btn sm white" data-xls="template">TEMPLATE</button></div></div>
     <p class="muted">Set the opening stock of each product here.</p><div class="filters"><input id="opSearch" class="in grow" type="search" placeholder="Search Code / Name" aria-label="Search products" data-f="inventory"></div><div id="opTable"></div></div>
-  <div id="inv-receive" hidden><form class="card" id="fReceive"><h2>Finish Goods Receive</h2><div class="recv"><label>Date<input type="date" id="fgDate" class="in" required></label><label>Voucher No<input id="fgVoucher" class="in" maxlength="60" autocomplete="off" required></label><label>Product Code<span class="combo"><input id="fgProduct" class="in" placeholder="Search code"></span></label><label>Qty<input id="fgQty" class="in" type="number" inputmode="decimal" min="0" step="any"></label><button class="btn">ADD RECEIVE</button></div><p class="err" role="alert"></p></form>
-    <div class="card"><div class="head"><h2>Receive List</h2><div class="row"><span id="fgCount" class="tag"></span><button class="btn xl" data-xls="receive">EXCEL</button><button class="btn pdf" data-pdf="receive">PDF</button></div></div><div class="filters"><b class="lbl">From</b><input type="date" id="fgFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="fgTo" class="in auto" aria-label="To" data-f="inventory"><input id="fgSearch" class="in grow" type="search" placeholder="Search Code / Name / Voucher" aria-label="Search receives" data-f="inventory"><button class="btn sm dark" data-act="clearFg">CLEAR</button></div><div id="fgList"></div><div class="total" id="fgTotal"></div></div></div>
+  <form class="card" id="fReceive" hidden><h2>Finish Goods Receipt</h2><div class="recv"><label>Date<input type="date" id="fgDate" class="in" required></label><label>Voucher No<input id="fgVoucher" class="in" maxlength="60" autocomplete="off" required></label><label>Product Code<span class="combo"><input id="fgProduct" class="in" placeholder="Search code"></span></label><label>Qty<input id="fgQty" class="in" type="number" inputmode="decimal" min="0" step="any"></label><button class="btn">ADD RECEIVE</button></div><p class="err" role="alert"></p></form>
+  <div class="card" id="inv-receives" hidden><div class="head"><h2 id="fgTitle">Product Receive List</h2><div class="row"><span id="fgCount" class="tag"></span><button class="btn xl" data-xls="receive">EXCEL</button><button class="btn pdf" data-pdf="receive">PDF</button></div></div><div class="filters"><b class="lbl">From</b><input type="date" id="fgFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="fgTo" class="in auto" aria-label="To" data-f="inventory"><input id="fgSearch" class="in grow" type="search" placeholder="Search Code / Name / Voucher" aria-label="Search receives" data-f="inventory"><button class="btn sm dark" data-act="clearFg">CLEAR</button></div><div id="fgList"></div><div class="total" id="fgTotal"></div></div>
   <div class="card" id="inv-requisition" hidden><div class="head"><h2 id="rqTitle">Product Wise Requisition</h2><div class="row"><button class="btn xl" data-xls="requisition">EXCEL</button><button class="btn pdf" data-pdf="requisition">PDF</button></div></div>
     <p class="muted" id="rqNote"></p>
     <div class="filters"><b class="lbl">Order From</b><input type="date" id="rqFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="rqTo" class="in auto" aria-label="To" data-f="inventory"><input id="rqSearch" class="in grow" type="search" placeholder="Search Code / Name" aria-label="Search products" data-f="inventory"><select id="rqMode" class="in" aria-label="Filter" data-f="inventory"><option value="all">ALL PRODUCT</option><option value="only">REQUISITION ONLY</option></select><button class="btn sm dark" data-act="clearRq">CLEAR</button></div><div id="rqTotal" class="total" hidden></div><div id="rqTable"></div></div>
@@ -161,7 +168,7 @@
 <script src="reports.js?v=6a186cbcb7"></script>
 <script src="oldapp.js?v=582011c7ab"></script>
 <script src="master.js?v=0868b72ae8"></script>
-<script src="phone.js?v=9fa5d22a13"></script>
-<script src="app.js?v=54282eeaa1"></script>
+<script src="phone.js?v=3be215f55f"></script>
+<script src="app.js?v=1ad3fd1738"></script>
 </body>
 </html>
