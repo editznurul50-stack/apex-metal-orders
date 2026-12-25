@@ -164,7 +164,7 @@ dialog.win[open]{display:flex;flex-direction:column}.win>*{flex:none}#winTable{f
 /* keyboard shortcuts: only where there is a keyboard */
 .keylist{max-height:min(54vh,560px);overflow:auto;margin-top:12px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px 8px}.keylist h3{position:sticky;top:0;margin:0 -14px;padding:9px 14px;background:var(--tint2);color:#0f5f59;font-size:13px}
 .keyrow{display:grid;grid-template-columns:minmax(0,1fr) auto 38px;gap:8px;align-items:center;min-height:46px;border-top:1px solid var(--line);font-size:14px;font-weight:500}.keylist h3+.keyrow{border-top:0}.keyrow .btn.red{padding:0;width:38px}.keyset{min-width:118px}.keyset.ask{background:var(--amberbg);color:var(--amber);border-color:var(--amber)}
-.mega:has(kbd){width:340px}.menu kbd{margin-left:auto;flex:none;font-family:inherit;font-size:12px;font-weight:600;line-height:1;color:var(--mute);background:var(--tint2);border-radius:7px;padding:6px 8px;white-space:nowrap}
+.menu kbd{margin-left:auto;flex:none;font-family:inherit;font-size:12px;font-weight:600;line-height:1;color:var(--mute);background:var(--tint2);border-radius:7px;padding:6px 8px;white-space:nowrap}
 .phone :is(.keysbtn,.keysin,.menu kbd){display:none}@media(max-width:1180px),(hover:none){.keysbtn{display:none}}@media(min-width:1181px) and (max-width:1460px) and (hover:hover){.top .brand p{display:none}}@media(max-width:600px){dialog .foot .btn{padding:0 8px}}@media(max-width:600px),(hover:none){.keysin,.menu kbd{display:none}}
 /* the sign-in page while a saved sign-in is opening */
 .openmsg{display:none;text-align:center;font-weight:600;color:var(--mute);margin:18px 0 6px}.opening .openmsg{display:block}.opening .loginbox form{display:none}
@@ -192,9 +192,9 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 .tabs.main{gap:10px}.tabs.main button{min-height:48px;padding:0 28px;font-size:15px;letter-spacing:.3px;border-radius:14px}.tabs.main button[data-menu]{gap:12px;padding-right:22px}
 .where{margin:2px 4px 10px;font-size:13px;font-weight:500;color:var(--mute);white-space:pre-wrap}
 /* the main names one under another, joined like the rows of a sheet. Pressing one opens its lines right under it */
-.menu.mega{width:300px;min-width:0;padding:0;border:1.5px solid var(--teal);border-radius:10px}
-.mega button{min-height:44px;padding:0 14px 0 32px;border-radius:0;border-bottom:1px solid var(--line)}.mega button::after{display:none}.mega b{flex:1;font-size:14.5px;font-weight:500}
-.mega button[data-fold]{min-height:48px;padding:0 16px;background:var(--tint2);border-bottom-color:var(--edge)}.mega button[data-fold] b{font-size:15px;font-weight:700;color:var(--deep)}
+.menu.mega{width:226px;min-width:0;padding:0;border:1.5px solid var(--teal);border-radius:10px}.menu.mega:has(kbd){width:344px}
+.mega button{min-height:44px;padding:0 14px 0 26px;border-radius:0;border-bottom:1px solid var(--line)}.mega button::after{display:none}.mega b{flex:1;font-size:14.5px;font-weight:500}
+.mega button[data-fold]{min-height:48px;padding:0 14px;background:var(--tint2);border-bottom-color:var(--edge)}.mega button[data-fold] b{font-size:15px;font-weight:700;color:var(--deep)}
 .mega button[data-fold]::after{content:"";display:block;flex:none;width:8px;height:8px;border:solid var(--teal);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
 .mega button[data-fold]:is(:hover,:focus-visible){background:var(--edge)}
 .mega button[data-fold][aria-expanded=true]{background:var(--teal);border-bottom-color:var(--teal)}.mega button[data-fold][aria-expanded=true] b{color:#fff}.mega button[data-fold][aria-expanded=true]::after{border-color:#fff;transform:translateY(2px) rotate(225deg)}
