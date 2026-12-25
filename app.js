@@ -730,11 +730,12 @@ let menuOf = null, byHover = false, hoverTimer = 0;
 /* one main name of a menu is open at a time */
 function setFold(b, open) { $$('[data-fold]', b.closest('.menu')).forEach(x => { const on = open && x === b; x.setAttribute('aria-expanded', on); x.nextElementSibling.hidden = !on; }); if (open) b.nextElementSibling.lastElementChild.scrollIntoView({ block: 'nearest' }); }
 function closeMenu(back) { if (!menuOf) return; $('menu-' + menuOf.dataset.menu).hidden = true; menuOf.setAttribute('aria-expanded', 'false'); byHover = false; if (back) menuOf.focus({ preventScroll: true }); menuOf = null; }
+/* a menu always opens with only its manager names; the lines of one come with a press */
 function openMenu(name, b, first) {
   const same = menuOf === b; closeMenu(); if (same && !first) return;
-  const m = $('menu-' + name), h = $('head').getBoundingClientRect(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); m.hidden = false; const on = m.querySelector('[aria-current=true]'), f = $$('[data-fold]', m); if (f.length) setFold(on?.closest('.grp').firstElementChild || f[0], !!on); m.scrollTop = 0; const r = b.getBoundingClientRect(), top = r.bottom - h.top + 6;
+  const m = $('menu-' + name), h = $('head').getBoundingClientRect(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); m.hidden = false; const f = m.querySelector('[data-fold]'); if (f) setFold(f, false); m.scrollTop = 0; const r = b.getBoundingClientRect(), top = r.bottom - h.top + 6;
   m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; m.style.top = top + 'px'; m.style.maxHeight = Math.max(130, innerHeight - r.bottom - 16) + 'px';
-  b.setAttribute('aria-expanded', 'true'); menuOf = b; if (first) (m.querySelector('[aria-current=true]') || m.querySelector('button')).focus();
+  b.setAttribute('aria-expanded', 'true'); menuOf = b; if (first) (m.querySelector('[aria-current=true]')?.closest('.grp') || m).querySelector('button').focus();
 }
 /* a mouse that rests on the name opens the list too; leaving it closes the list only after a short wait */
 const later = (f, ms) => { clearTimeout(hoverTimer); hoverTimer = setTimeout(f, ms); };
@@ -758,7 +759,7 @@ document.addEventListener('keydown', e => {
   else if (b?.dataset.menu && e.key === 'ArrowDown') { did(); openMenu(b.dataset.menu, b, true); }
   else if (m && by) {
     did(); const fold = t.dataset.fold !== undefined, open = t.getAttribute('aria-expanded') === 'true', name = t.closest('.grp')?.firstElementChild;
-    if (fold && by > 0) { setFold(t, true); t.nextElementSibling.querySelector('button').focus(); }
+    if (fold && by > 0) { setFold(t, true); const s = t.nextElementSibling; (s.querySelector('[aria-current=true]') || s.querySelector('button')).focus(); }
     else if (fold && open) setFold(t, false);
     else if (!fold && name && by < 0) name.focus();
     else beside(menuOf, by, true);
