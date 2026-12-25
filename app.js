@@ -730,10 +730,15 @@ let menuOf = null, byHover = false, hoverTimer = 0;
 /* one main name of a menu is open at a time */
 function setFold(b, open) { $$('[data-fold]', b.closest('.menu')).forEach(x => { const on = open && x === b; x.setAttribute('aria-expanded', on); x.nextElementSibling.hidden = !on; }); if (open) b.nextElementSibling.lastElementChild.scrollIntoView({ block: 'nearest' }); }
 function closeMenu(back) { if (!menuOf) return; $('menu-' + menuOf.dataset.menu).hidden = true; menuOf.setAttribute('aria-expanded', 'false'); byHover = false; if (back) menuOf.focus({ preventScroll: true }); menuOf = null; }
+/* both menus are as wide as the longest line of the two, with its keys, and a little more */
+function fitMenus() {
+  const w = $$('.mega').map(m => { const was = m.hidden; m.classList.add('size'); m.hidden = false; const x = m.getBoundingClientRect().width; m.hidden = was; m.classList.remove('size'); return x; });
+  $('head').style.setProperty('--menu', Math.ceil(Math.max(...w)) + 2 + 'px');
+}
 /* a menu always opens with only its manager names; the lines of one come with a press */
 function openMenu(name, b, first) {
   const same = menuOf === b; closeMenu(); if (same && !first) return;
-  const m = $('menu-' + name), h = $('head').getBoundingClientRect(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); m.hidden = false; const f = m.querySelector('[data-fold]'); if (f) setFold(f, false); m.scrollTop = 0; const r = b.getBoundingClientRect(), top = r.bottom - h.top + 6;
+  const m = $('menu-' + name), h = $('head').getBoundingClientRect(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); fitMenus(); m.hidden = false; const f = m.querySelector('[data-fold]'); if (f) setFold(f, false); m.scrollTop = 0; const r = b.getBoundingClientRect(), top = r.bottom - h.top + 6;
   m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; m.style.top = top + 'px'; m.style.maxHeight = Math.max(130, innerHeight - r.bottom - 16) + 'px';
   b.setAttribute('aria-expanded', 'true'); menuOf = b; if (first) (m.querySelector('[aria-current=true]')?.closest('.grp') || m).querySelector('button').focus();
 }
@@ -801,7 +806,7 @@ const listening = () => asking && $('dlg').open && $('keyList');
 function runJob(k) { const m = myKeys(), job = ALLJOBS.find(([id]) => m[id] === k); typed = ''; clearTimeout(typedTimer); if (!job) return; shutWin(); document.querySelector('#head ' + job[2]).click(); job[3]?.(); }
 function drawKeys() { const y = $('keyList').scrollTop; $('keyList').innerHTML = JOBS.map(([t, l]) => `<h3>${t}</h3>${l.map(([id, name]) => `<div class="keyrow"><span>${name}</span><button type="button" class="btn xs keyset ${asking === id ? 'ask' : keysNow[id] ? '' : 'white'}" data-act="setKey" data-id="${id}" aria-label="Keys for ${name}">${asking === id ? 'PRESS KEYS...' : keysNow[id] ? keyName(keysNow[id]) : 'SET KEY'}</button>${keysNow[id] ? `<button type="button" class="btn xs red" data-act="dropKey" data-id="${id}" aria-label="Remove the keys of ${name}">X</button>` : '<i></i>'}</div>`).join('')}`).join(''); $('keyList').scrollTop = y; }
 /* the chosen keys are written beside the names in the menus */
-function showKeys() { const m = myKeys(); $$('.menu button kbd').forEach(x => x.remove()); ALLJOBS.forEach(([id, name, sel, then]) => { const b = document.querySelector('#head ' + sel); if (!b || (then && b.dataset.mas)) return; b.title = m[id] ? 'Shortcut: ' + keyName(m[id]) : ''; if (m[id] && b.closest('.menu')) { const k = document.createElement('kbd'); k.textContent = keyName(m[id]); b.append(k); } }); }
+function showKeys() { const m = myKeys(); $$('.menu button kbd').forEach(x => x.remove()); ALLJOBS.forEach(([id, name, sel, then]) => { const b = document.querySelector('#head ' + sel); if (!b || (then && b.dataset.mas)) return; b.title = m[id] ? 'Shortcut: ' + keyName(m[id]) : ''; if (m[id] && b.closest('.menu')) { const k = document.createElement('kbd'); k.textContent = keyName(m[id]).replaceAll(' + ', '+'); b.append(k); } }); }
 addEventListener('keydown', e => {
   if (!user || !loaded || e.isComposing && !e.altKey && !e.ctrlKey) return; const only = /^(Control|Alt|Shift|Meta|OS)/.test(e.code) || !e.code;
   if (listening()) {
