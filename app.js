@@ -79,7 +79,7 @@ function combo(id, { items, pick, clear }) {
   const inp = $(id), ul = document.createElement('ul'); let list = [], at = 0, sel = null;
   ul.hidden = true; ul.id = id + '-list'; ul.setAttribute('role', 'listbox'); inp.after(ul); inp.autocomplete = 'off'; inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-controls', ul.id); inp.setAttribute('aria-expanded', 'false');
   const draw = () => { ul.innerHTML = list.map((x, i) => `<li role="option" data-i="${i}" aria-selected="${i === at}">${x.html || esc(x.label)}</li>`).join('') || '<li>Nothing found</li>'; ul.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); };
-  const open = all => { const q = all ? '' : inp.value; list = items().filter(x => has(q, x.label)).slice(0, 80); at = 0; ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); draw(); };
+  const open = all => { const q = all ? '' : inp.value; list = items().filter(x => has(q, x.label)).slice(0, 80); const w = q.trim().toLowerCase(); at = Math.max(0, w ? list.findIndex(x => { const l = x.label.toLowerCase(); return l === w || l.startsWith(w + ' - '); }) : 0); /* the exact name or code comes first */ ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); draw(); };
   const shut = () => { ul.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
   const choose = x => { sel = x; inp.value = x.label; shut(); pick?.(x); };
   inp.addEventListener('focus', () => { inp.select(); open(true); }); inp.addEventListener('click', () => ul.hidden && open(true));
@@ -89,6 +89,7 @@ function combo(id, { items, pick, clear }) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (ul.hidden) return open(true); if (list.length) { at = (at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length; draw(); } }
     else if (e.key === 'Enter') { e.preventDefault(); if (!ul.hidden && list[at]) choose(list[at]); }
     else if (e.key === 'Escape' && !ul.hidden) { e.preventDefault(); shut(); }
+    else if (e.key === 'Tab' && !e.shiftKey && !ul.hidden && !sel && inp.value.trim() && list[at]) choose(list[at]); /* what was typed is taken, as with Enter */
   });
   ul.addEventListener('mousedown', e => { e.preventDefault(); const li = e.target.closest('[data-i]'); if (li) choose(list[li.dataset.i]); });
   return combos[id] = { get: () => sel, set: x => { sel = x; inp.value = x ? x.label : ''; }, el: inp };
@@ -569,7 +570,7 @@ const act = {
   },
   shortcuts() {
     keysNow = myKeys(); asking = '';
-    dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY. Then hold <b>Alt</b> and press 1, 2 or 3 letters one after another, for example <b>Alt + PW</b> for Party Wise. Let go of Alt to finish. Keys like F2 work too.<br><b>Esc</b> always goes one step back, from any window or page.</p><div id="keyList" class="keylist"></div>', { save: async () => {
+    dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY. Then hold <b>Alt</b> and press 1, 2 or 3 letters one after another, for example <b>Alt + PW</b> for Party Wise. Let go of Alt to finish. Keys like F2 work too.<br><b>Esc</b> always goes one step back, from any window or page.<br><b>Tab</b> goes to the next box, <b>Shift + Tab</b> to the one before.</p><div id="keyList" class="keylist"></div>', { save: async () => {
       if (asking) throw new Error('Press the keys first, or press Esc.'); const { data, error } = await sb.auth.updateUser({ data: { apex_shortcuts: { ...keysNow } } }); if (error) throw error; user = data.user; showKeys(); return 'Shortcuts saved';
     } }); drawKeys();
   },
@@ -700,13 +701,13 @@ const showRq = v => { rqModes[rqView] = $('rqMode').value; rqView = v; $('rqMode
 const showMas = v => { if (mas !== v) { mas = v; $('maSearch').value = ''; delete limits.master; } };
 const go = f => {
   const was = { ...here(), y: scrollY, line: at.stTable }; clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); f(); const now = here().page;
-  if (now !== was.page) trail = [...trail.filter(p => p.page !== was.page && p.page !== now), was]; render(); scrollTo(0, 0);
+  if (now !== was.page) trail = [...trail.filter(p => p.page !== was.page && p.page !== now), was]; render(); scrollTo(0, 0); anew = true;
 };
 function goBack() {
   const p = trail.pop() || (tab === 'order' ? null : { tab: 'order', y: 0 }); if (!p) return; tab = p.tab;
   if (tab === 'inventory') { inv = p.inv; if (inv === 'requisition') showRq(p.rqView); if (inv === 'stock') at.stTable = p.line; }
   if (tab === 'report') repView = p.repView; if (tab === 'master') showMas(p.mas);
-  document.activeElement.blur(); render(); if (tab === 'inventory' && inv === 'stock') { mark('stTable', true); $('stTable').querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } scrollTo(0, p.y);
+  render(); atTop(); if (tab === 'inventory' && inv === 'stock') { mark('stTable', true); $('stTable').querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } scrollTo(0, p.y);
 }
 /* the lists that drop down from PENDING REPORT and INVENTORY */
 let menuOf = null, byHover = false, hoverTimer = 0;
@@ -727,7 +728,7 @@ $$('[data-menu], .menu').forEach(x => {
 document.addEventListener('pointerdown', e => { if (menuOf && !e.target.closest('.menu') && e.target.closest('button') !== menuOf) closeMenu(); });
 document.addEventListener('keydown', e => {
   const b = e.target.closest?.('[data-menu]'), m = e.target.closest?.('.menu');
-  if (e.key === 'Escape' && menuOf) { e.preventDefault(); closeMenu(true); } else if (e.key === 'Tab') closeMenu();
+  if (e.key === 'Escape' && menuOf) { e.preventDefault(); closeMenu(true); }
   else if (b && e.key === 'ArrowDown') { e.preventDefault(); openMenu(b.dataset.menu, b, true); }
   else if (m && menuOf && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); const l = $$('button', m).filter(x => x.offsetParent), i = l.indexOf(e.target); l[{ ArrowDown: (i + 1) % l.length, ArrowUp: (i - 1 + l.length) % l.length, Home: 0, End: l.length - 1 }[e.key]].focus(); }
 });
@@ -825,6 +826,33 @@ document.addEventListener('keydown', e => {
   const t = e.target; if (t.type === 'search' && t.value) return; /* the first Esc empties the search box */
   try { if (t.matches('select:open')) return; } catch {}
   e.preventDefault(); goBack();
+});
+/* Tab goes from box to box, one press for each, also for a date. After the last box of a page it starts again at the menus, inside a window it stays in the window. Shift + Tab goes the other way */
+const been = {}, shows = x => x.getClientRects().length > 0;
+const remember = e => { const d = e.target.closest?.('dialog'); been[d ? d.id : ''] = e.target; };
+document.addEventListener('focusin', remember); document.addEventListener('pointerdown', e => { anew = false; remember(e); });
+/* a page that was just opened starts at its first box */
+let anew = false; function atTop() { document.activeElement.blur(); anew = true; }
+function stops(box) {
+  const l = $$('input, select, textarea, button, a[href], [tabindex], .scroll', box).filter(x => !x.disabled && (x.matches('.scroll') ? x.scrollHeight > x.clientHeight + 1 && !x.querySelector('button, input, [tabindex="0"]') : x.tabIndex >= 0) && shows(x));
+  if (!menuOf || !l.includes(menuOf)) return l;
+  const m = $('menu-' + menuOf.dataset.menu), inside = l.filter(x => m.contains(x)), rest = l.filter(x => !m.contains(x)); rest.splice(rest.indexOf(menuOf) + 1, 0, ...inside); return rest; /* the lines of an open menu come after its name */
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+  if (document.activeElement !== e.target && document.activeElement !== document.body) return e.preventDefault(); /* a choice was just taken and the next box is ready */
+  const box = $$('dialog[open]').at(-1) || document.body, l = stops(box), back = e.shiftKey; if (!l.length) return; let t = document.activeElement;
+  if (t === document.body || t === box) { t = been[box.id]; if (t && !(t.isConnected && shows(t))) t = t.dataset?.act && l.find(x => x.dataset.act === t.dataset.act && x.dataset.id === t.dataset.id); }
+  if (anew && box === document.body && !menuOf && (document.activeElement === box || !shows(document.activeElement) || !back && document.activeElement.closest('#tabs'))) t = null; anew = false;
+  let i = l.indexOf(t);
+  if (i >= 0) i += back ? -1 : 1;
+  else if (t && t !== box) i = back ? l.findLastIndex(x => t.compareDocumentPosition(x) & 2 && !x.contains(t)) : l.findIndex(x => t.compareDocumentPosition(x) & 4);
+  else if (box === document.body && user) i = back ? l.findIndex(x => x.matches('#tabs [aria-current=true]')) : l.findIndex(x => x.closest('main'));
+  else i = back ? -1 : 0;
+  e.preventDefault(); let to;
+  for (let n = l.length; n--; i += back ? -1 : 1) { i = (i + l.length) % l.length; to = l[i]; to.focus(); if (document.activeElement === to) break; }
+  if (to.matches('input:not([type=checkbox], [type=radio], [type=date], [type=file])')) to.select();
+  if (menuOf && to !== menuOf && !to.closest('.menu')) closeMenu();
 });
 /* Up, Down, Home and End move the marked line, Enter opens it. It also works from the search box of the stock report */
 document.addEventListener('keydown', e => {
