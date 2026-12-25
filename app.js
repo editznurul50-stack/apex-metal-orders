@@ -474,7 +474,15 @@ const act = {
     if (used) return dialog('Cannot delete', `<p class="muted">${used}</p>`);
     sure('Delete this?', esc((r.code ? r.code + ' - ' : '') + r.name), 'DELETE', async () => { await run(sb.from('apex_' + t).delete().eq('id', id)); drop(t, id); return 'Deleted'; });
   },
-  account() { dialog('Account', `<p class="muted">Signed in as ${esc(user.email)}</p><p class="muted">For safety, you are signed out after ${IDLE} minutes without work.</p>${field('aOld', 'Current password', '', 'type="password" autocomplete="current-password" required')}${field('aNew', 'New password (10 characters or more)', '', 'type="password" autocomplete="new-password" minlength="10" maxlength="72" required')}<button type="button" class="btn dark wide mt" data-act="signOut">SIGN OUT</button>`, { ok: 'CHANGE PASSWORD', save: async () => { const a = await sb.auth.signInWithPassword({ email: user.email, password: $('aOld').value }); if (a.error) throw new Error('The current password is not right.'); const { error } = await sb.auth.updateUser({ password: $('aNew').value, current_password: $('aOld').value }); if (error) throw error; return 'Password changed'; } }); },
+  shortcuts() {
+    keysNow = myKeys(); asking = '';
+    dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY, then press the keys you want on the keyboard, for example Alt + O. They work on every page.</p><div id="keyList" class="keylist"></div>', { save: async () => {
+      if (asking) throw new Error('Press the keys first, or press Esc.'); const { data, error } = await sb.auth.updateUser({ data: { apex_shortcuts: { ...keysNow } } }); if (error) throw error; user = data.user; showKeys(); return 'Shortcuts saved';
+    } }); drawKeys();
+  },
+  setKey(id) { asking = asking === id ? '' : id; $('dlg').querySelector('.err').textContent = ''; drawKeys(); $$('.keyset').find(b => b.dataset.id === id).focus({ preventScroll: true }); },
+  dropKey(id) { delete keysNow[id]; asking = ''; $('dlg').querySelector('.err').textContent = ''; drawKeys(); },
+  account() { dialog('Account', `<p class="muted">Signed in as ${esc(user.email)}</p><p class="muted">For safety, you are signed out after ${IDLE} minutes without work.</p>${field('aOld', 'Current password', '', 'type="password" autocomplete="current-password" required')}${field('aNew', 'New password (10 characters or more)', '', 'type="password" autocomplete="new-password" minlength="10" maxlength="72" required')}<button type="button" class="btn white wide mt keysin" data-act="shortcuts">KEYBOARD SHORTCUTS</button><button type="button" class="btn dark wide mt" data-act="signOut">SIGN OUT</button>`, { ok: 'CHANGE PASSWORD', save: async () => { const a = await sb.auth.signInWithPassword({ email: user.email, password: $('aOld').value }); if (a.error) throw new Error('The current password is not right.'); const { error } = await sb.auth.updateUser({ password: $('aNew').value, current_password: $('aOld').value }); if (error) throw error; return 'Password changed'; } }); },
   async signOut() { shut(); notice = ''; await sb.auth.signOut({ scope: 'local' }); },
   async backupNow() { try { const id = await run(sb.rpc('apex_backup_now')); await download(id); toast('Backup saved on the server and downloaded'); if (tab === 'backup') draw.backup(); } catch (e) { toast(why(e), true); } },
   async dlBackup(id) { try { await download(id); } catch (e) { toast(why(e), true); } },
@@ -611,6 +619,42 @@ document.addEventListener('keydown', e => {
   else if (b && e.key === 'ArrowDown') { e.preventDefault(); openMenu(b.dataset.menu, b, true); }
   else if (m && menuOf && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); const l = $$('button', m).filter(x => x.offsetParent), i = l.indexOf(e.target); l[{ ArrowDown: (i + 1) % l.length, ArrowUp: (i - 1 + l.length) % l.length, Home: 0, End: l.length - 1 }[e.key]].focus(); }
 });
+/* ---------- keyboard shortcuts ----------
+   The user chooses the keys. They are kept with the account, so they are the same on every computer.
+   A key is remembered by its place on the keyboard (KeyO), so it also works while a Bangla keyboard is on. */
+const JOBS = [
+  ['Entry', [['order', 'New Order (Order Entry)', '[data-tab=order]', () => $(combos.oParty.get() ? 'oProduct' : 'oMarketer').focus()], ['delivery', 'New Delivery (Delivery Entry)', '[data-tab=delivery]', () => $(combos.dParty.get() ? 'dProduct' : 'dMarketer').focus()], ['receive', 'Finish Goods Receive', '[data-inv=receive]', () => $('fgVoucher').focus()], ['addProduct', 'Add New Product', '[data-mas=products]', () => act.addMaster('')], ['addParty', 'Add New Party', '[data-mas=parties]', () => act.addMaster('')], ['addMarketer', 'Add New Marketer', '[data-mas=marketers]', () => act.addMaster('')]]],
+  ['Reports', [['grouped', 'Pending: Marketer Wise Party Wise', '[data-rv=grouped]'], ['summary', 'Pending: All Market Summary', '[data-rv=summary]'], ['history', 'Order History', '[data-tab=history]'], ['stock', 'Stock Report', '[data-inv=stock]'], ['movement', 'Product Report', '[data-inv=movement]'], ['rqProduct', 'Product Wise Requisition', '[data-rq=product]'], ['rqParty', 'Party Wise Requisition', '[data-rq=party]']]],
+  ['Lists', [['products', 'Master Data: Products', '[data-mas=products]'], ['parties', 'Master Data: Parties', '[data-mas=parties]'], ['marketers', 'Master Data: Marketers', '[data-mas=marketers]'], ['opening', 'Opening Stock', '[data-inv=opening]'], ['backup', 'Backup', '[data-tab=backup]']]]
+], ALLJOBS = JOBS.flatMap(g => g[1]);
+const ISKEY = /^((Ctrl|Alt|Shift)\+)*(Key[A-Z]|Digit\d|F\d{1,2})$/, keyName = k => k.replace(/Key|Digit/, '').replaceAll('+', ' + ');
+const myKeys = () => { const m = user?.user_metadata?.apex_shortcuts; return Object.fromEntries(ALLJOBS.map(([id]) => [id, m?.[id]]).filter(([, k]) => typeof k === 'string' && ISKEY.test(k))); };
+const pressed = e => (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + e.code;
+let keysNow = {}, asking = '';
+/* why these keys cannot be used, or '' */
+function badKey(e) {
+  const k = pressed(e), n = keyName(k); if (e.metaKey || !ISKEY.test(k)) return 'Use a letter, a number or F1 to F12, for example Alt + O.';
+  if (!/^F\d/.test(e.code) && !e.ctrlKey && !e.altKey) return `${n} is needed for typing. Hold Alt or Ctrl with it, for example Alt + ${keyName(e.code)}.`;
+  if (e.ctrlKey && !e.altKey && /^Key[NTW]$|^Digit/.test(e.code) || /^F(5|11|12)$/.test(e.code) || e.code === 'KeyR' && e.ctrlKey && !e.altKey || e.code === 'F4' && (e.altKey || e.ctrlKey)) return `${n} belongs to the browser. Choose other keys.`;
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && /^Key[ACVXYZ]$/.test(e.code)) return `${n} is needed for copy, paste and undo. Choose other keys.`;
+  const other = ALLJOBS.find(([id]) => id !== asking && keysNow[id] === k); return other ? `${n} is already used for "${other[1]}". Choose other keys, or remove it there first.` : '';
+}
+function drawKeys() { const y = $('keyList').scrollTop; $('keyList').innerHTML = JOBS.map(([t, l]) => `<h3>${t}</h3>${l.map(([id, name]) => `<div class="keyrow"><span>${name}</span><button type="button" class="btn xs keyset ${asking === id ? 'ask' : keysNow[id] ? '' : 'white'}" data-act="setKey" data-id="${id}" aria-label="Keys for ${name}">${asking === id ? 'PRESS KEYS...' : keysNow[id] ? keyName(keysNow[id]) : 'SET KEY'}</button>${keysNow[id] ? `<button type="button" class="btn xs red" data-act="dropKey" data-id="${id}" aria-label="Remove the keys of ${name}">X</button>` : '<i></i>'}</div>`).join('')}`).join(''); $('keyList').scrollTop = y; }
+/* the chosen keys are written beside the names in the menus */
+function showKeys() { const m = myKeys(); $$('.menu button kbd').forEach(x => x.remove()); ALLJOBS.forEach(([id, name, sel, then]) => { const b = document.querySelector('#head ' + sel); if (!b || (then && b.dataset.mas)) return; b.title = m[id] ? 'Shortcut: ' + keyName(m[id]) : ''; if (m[id] && b.closest('.menu')) { const k = document.createElement('kbd'); k.textContent = keyName(m[id]); b.append(k); } }); }
+addEventListener('keydown', e => {
+  if (!user || !loaded || e.isComposing && !e.altKey && !e.ctrlKey) return;
+  if (asking && $('dlg').open && $('keyList')) {
+    e.preventDefault(); e.stopPropagation(); const err = $('dlg').querySelector('.err'); if (/^(Control|Alt|Shift|Meta|OS)/.test(e.code) || e.repeat) return;
+    if (e.key === 'Escape') { asking = ''; err.textContent = ''; return drawKeys(); }
+    err.textContent = badKey(e); if (err.textContent) return; keysNow[asking] = pressed(e); const id = asking; asking = ''; drawKeys(); return $$('.keyset').find(b => b.dataset.id === id).focus({ preventScroll: true });
+  }
+  if (!e.altKey && !e.ctrlKey && !/^F\d/.test(e.code)) return; const k = pressed(e), m = myKeys(), job = ALLJOBS.find(([id]) => m[id] === k); if (!job) return;
+  e.preventDefault(); e.stopPropagation(); if (e.repeat) return;
+  if ($('dlg').open) return toast('Save or close the open window first.', true); /* nothing half written may be lost */
+  shutWin(); document.querySelector('#head ' + job[2]).click(); job[3]?.();
+}, true);
+$('dlg').addEventListener('close', () => { asking = ''; });
 addEventListener('resize', () => closeMenu()); $('tabs').addEventListener('scroll', () => { if (menuOf) { const r = menuOf.getBoundingClientRect(), m = $('menu-' + menuOf.dataset.menu), h = $('head').getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; } }, { passive: true });
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -688,7 +732,8 @@ async function enter(u) {
   if (user?.id === u.id) return; if (stale()) return void tired(); user = u; fresh(); notice = '';
   try {
     if (!await run(sb.rpc('apex_is_member'))) { notice = 'This account may not use this system.'; leave(); return void await sb.auth.signOut({ scope: 'local' }); }
-    $('login').hidden = true; $('app').hidden = false; await loadAll(); bringCart(); nightly();
+    $('login').hidden = true; $('app').hidden = false; await loadAll(); bringCart(); showKeys(); nightly();
+    sb.auth.getUser().then(({ data }) => { if (user && data?.user?.id === user.id) { user = data.user; showKeys(); } }, () => {}); /* shortcuts changed on another computer */
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { arrived++; if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe(linked);
   } catch (e) { user = null; $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
