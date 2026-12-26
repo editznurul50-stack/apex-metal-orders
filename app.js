@@ -193,12 +193,8 @@ const rowsOf = {
     return { a, b, monthly, one: one ? list[0] : null, list: list.filter(x => x.rows.length), opening: t('opening'), receive: t('receive'), sold: t('sold'), closing: t('closing'), dates: a || b ? `${a === b ? dmy(a) : `${dmy(a) || 'Start'} to ${dmy(b) || 'now'}`}` : 'All dates' };
   },
   stock() {
-    const a = $('stFrom').value, b = $('stTo').value || '9999', inn = (d, from, to) => d >= from && d <= to;
-    return view().products.filter(p => has($('stSearch').value, p.code, p.name)).map(p => {
-      const opening = r3(p.opening + (a ? sum(p.recv.filter(r => r.receive_date < a), r => +r.qty) - sum(p.out.filter(d => d.delivery_date < a), d => +d.qty) : 0));
-      const receive = sum(p.recv.filter(r => inn(r.receive_date, a, b)), r => +r.qty), delivery = sum(p.out.filter(d => inn(d.delivery_date, a, b)), d => +d.qty);
-      return { ...p, opening, receive, delivery, closing: r3(opening + receive - delivery) };
-    });
+    const b = $('stTo').value || '9999'; /* the stock at the end of the To date. Opening, receives and sales are in the window of the product */
+    return view().products.filter(p => has($('stSearch').value, p.code, p.name)).map(p => ({ ...p, closing: r3(p.opening + sum(p.recv.filter(r => r.receive_date <= b), r => +r.qty) - sum(p.out.filter(d => d.delivery_date <= b), d => +d.qty)) }));
   }
 };
 /* finish goods: everything received on one date under one voucher number is one line of the list */
@@ -368,7 +364,7 @@ const draw = {
       $('pmTable').innerHTML = m.one ? table('movement', [[m.monthly ? 'Month' : 'Date', 'l', r => m.monthly ? monthName(r.key) : dmy(r.key), 'nw'], ...cols, ['Stock After', 'c', r => q(r.stock, r.stock > 0 ? 't' : 'p')]], m.one.rows, 'Nothing was received or sold in these dates.')
         : table('movement', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ...cols, ['Closing Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')], ['Action', 'c', p => btn('VIEW', 'viewProduct', p.id)]], m.list, 'Nothing was received or sold in these dates.');
     }
-    if (inv === 'stock') { $('stNote').textContent = $('stFrom').value || $('stTo').value ? 'Deliveries are counted on their delivery date.' : 'Showing all dates.'; $('stNote').textContent += ' Press a product to see all its receives and sales, from the start until now.' + (matchMedia('(pointer:fine)').matches ? ' Keys: Up, Down and Enter.' : ''); const held = $('stTable').contains(document.activeElement); $('stTable').innerHTML = table('stock', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening', 'c', p => num(p.opening)], ['Receive', 'c', p => q(p.receive, 'l')], ['Delivery', 'c', p => q(p.delivery, 'a')], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.', 'viewStock'); mark('stTable', held); }
+    if (inv === 'stock') { $('stNote').textContent = $('stTo').value ? `Stock at the end of ${dmy($('stTo').value)}.` : 'Showing all dates.'; $('stNote').textContent += ' Press a product to see its opening stock, receives and sales.' + (matchMedia('(pointer:fine)').matches ? ' Keys: Up, Down and Enter.' : ''); const held = $('stTable').contains(document.activeElement); $('stTable').innerHTML = table('stock', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.', 'viewStock'); mark('stTable', held); }
   },
   master() {
     const v = view(), w = masters[mas], rows = masterRows(), all = v[mas].length;
@@ -694,7 +690,7 @@ const reports = {
     if (m.one) return { ...rep, n: m.one.rows.length, file: 'Product_Report_' + m.one.code.replace(/[^\w-]+/g, '_'), parts: [{ heading, cols: [C(m.monthly ? 'Month' : 'Date', 24, 'c'), C('Received', 18, 'c'), C('Sales', 18, 'c'), C('Stock After', 20, 'c')], sections: [{ rows: m.one.rows.map(r => [m.monthly ? monthName(r.key) : dmy(r.key), r.receive, r.sold, r.stock]), total: ['TOTAL', m.receive, m.sold, m.closing] }] }] };
     return { ...rep, n: m.list.length, file: 'Product_Report', parts: [{ heading, cols: [C('Code', 14, 'c'), C('Product Name', 44), C('Received', 14, 'c'), C('Sales', 14, 'c'), C('Closing Stock', 16, 'c')], sections: [{ rows: m.list.map(p => [p.code, p.name, p.receive, p.sold, p.closing]), total: ['', 'TOTAL', sum(m.list, p => p.receive), sum(m.list, p => p.sold), ''] }] }] };
   },
-  stock() { const r = rowsOf.stock(), a = $('stFrom').value, b = $('stTo').value; return { n: r.length, title: 'STOCK REPORT', file: 'Stock_Report', info: `${a || b ? `From ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : 'All dates'} | Total Products: ${r.length}`, parts: [{ cols: [C('Code', 14, 'c'), C('Product Name', 42), C('Opening', 13, 'c'), C('Receive', 13, 'c'), C('Delivery', 13, 'c'), C('Current Stock', 17, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening, p.receive, p.delivery, p.closing]) }] }] }; },
+  stock() { const r = rowsOf.stock(), a = $('stFrom').value, b = $('stTo').value; return { n: r.length, title: 'STOCK REPORT', file: 'Stock_Report', info: `${a || b ? `From ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : 'All dates'} | Total Products: ${r.length}`, parts: [{ cols: [C('Code', 14, 'c'), C('Product Name', 42), C('Current Stock', 17, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.closing]) }] }] }; },
   template() { const r = view().products; return { n: r.length, plain: true, title: 'OPENING', file: 'Opening_Template', parts: [{ cols: [C('PRODUCT CODE', 18), C('PRODUCT NAME', 42), C('OPENING QTY', 16, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening]) }] }] }; },
   /* the list that is open, with its search */
   master() {
