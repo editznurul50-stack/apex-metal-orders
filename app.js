@@ -388,12 +388,14 @@ const draw = {
 };
 /* a computer starts with an empty page and shows only what is chosen in the menus; a phone starts with Order Entry */
 const firstPage = () => matchMedia('(min-width:601px)').matches && !document.documentElement.classList.contains('phone') ? '' : 'order';
+const NAME = document.title;
 /* the line of the menus that opened this page */
 const nowOn = () => $$('.mega button').find(({ dataset: d }) => tab === 'order' ? d.ord === ord : tab === 'delivery' ? d.dl === dl : tab === 'report' ? d.rv === repView : tab === 'master' ? d.mas === mas : tab !== 'inventory' ? d.tab === tab : inv === 'requisition' ? d.rq === rqView : d.inv === inv);
 function render() {
   if (!user) return;
   document.documentElement.classList.toggle('blank', !tab); $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + tab); const b = nowOn(); $$('.menu button').forEach(x => x.setAttribute('aria-current', x === b));
   const m = b?.closest('.menu'); $$('#tabs button').forEach(x => x.setAttribute('aria-current', m ? 'menu-' + x.dataset.menu === m.id : x.dataset.tab === tab)); $('where').textContent = m ? [m.getAttribute('aria-label'), b.closest('.grp').getAttribute('aria-label'), b.querySelector('b').textContent].join('  \u203a  ') : ''; $('where').hidden = !m;
+  document.title = (b ? b.querySelector('b').textContent + ' | ' : tab === 'backup' ? 'Backup | ' : '') + NAME; /* tells the tabs apart */
   $('loadStatus').textContent = `${num(DB.products.size)} Products, ${num(DB.parties.size)} Parties, ${num(view().bills.size)} Orders`;
   draw[tab]?.(); drawWin();
 }
@@ -407,7 +409,18 @@ function orderInfo() {
   $('oCalc').innerHTML = `<span>${price === p.price ? 'DEFAULT' : 'CUSTOM'} Price: ${num(price)}</span><span>After Disc: <b>${money(after)}</b></span><span>Total: <b>${money(after * (nq('oQty') || 0))}</b></span>`;
 }
 /* the products of the order that is being written. They are kept on this device until SUBMIT ORDER, also when the page closes or signs out */
-let cart = [], cartHtml = ''; const CART = 'apex_order_draft';
+let cart = [], cartHtml = '', CART = 'apex_order_draft';
+/* Every open tab has its own unfinished order, so that two tabs never write over each other. A tab holds its place with a lock, and gets the same place again after a refresh.
+   An order that was left in a tab that is closed now is taken over by the next tab that opens */
+let placed = null;
+const ownCart = () => placed ||= (async () => {
+  if (!navigator.locks) return; const key = i => 'apex_order_draft' + (i ? '_' + i : ''), kept = (() => { try { return sessionStorage.getItem('apex_place'); } catch { return null; } })();
+  const take = i => new Promise(done => { navigator.locks.request('place_' + key(i), { ifAvailable: true }, l => { done(!!l); return l && new Promise(() => {}); }).catch(() => done(false)); });
+  const sit = i => { CART = key(i); try { sessionStorage.setItem('apex_place', i); } catch {} };
+  if (kept !== null) for (let n = 0; n < 6; n++) { if (await take(+kept)) return sit(+kept); await new Promise(r => setTimeout(r, 50)); } /* the page before a refresh may need a moment to let go */
+  const whose = i => { try { const d = JSON.parse(keep.get(key(i)) || 'null'); return !d ? 1 : d.user === user?.id ? 0 : 2; } catch { return 1; } };
+  for (const i of [...Array(30).keys()].sort((x, y) => whose(x) - whose(y) || x - y)) if (await take(i)) return sit(i);
+})();
 const lineValue = x => x.qty * x.price * (1 - x.disc / 100), cartTotal = () => `<span>Products: ${num(cart.length)}</span><span>Qty: ${num(sum(cart, x => x.qty))}</span><span>Total: <b>${money(cart.reduce((t, x) => t + lineValue(x), 0))}</b></span>`;
 const cartList = () => cart.length ? `<div class="head"><b>Products in this order</b><span class="tag wait">Not saved yet</span></div><ul>${cart.map(x => { const p = DB.products.get(x.id); return `<li><div class="cartname"><b class="code">${esc(p.code)}</b> - ${esc(p.name)}${note(x)}</div><button type="button" class="btn xs red" data-act="cartDrop" data-id="${esc(x.key)}" aria-label="Remove ${esc(p.code)}">X</button><div class="cartnums"><input class="in" type="number" inputmode="decimal" min="0" step="any" value="${x.qty}" data-cart="${esc(x.key)}" aria-label="Qty of ${esc(p.code)}"><span>x ${money(x.price * (1 - x.disc / 100))}${x.disc ? `<small>${num(x.price)} - ${num(x.disc)}%</small>` : ''}</span><b data-value="${esc(x.key)}">${money(lineValue(x))}</b></div></li>`; }).join('')}</ul><div class="calc" id="oCartTotal">${cartTotal()}</div><button type="button" class="linkbtn" data-act="cartClear">Remove all products</button>` : '<p class="muted">Add every product of this order here. Then press SUBMIT ORDER once.</p>';
 function drawCart() {
@@ -583,7 +596,7 @@ const act = {
   },
   shortcuts() {
     keysNow = myKeys(); asking = '';
-    dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY. Then hold <b>Alt</b> and press 1, 2 or 3 letters one after another, for example <b>Alt + PW</b> for Party Wise. Let go of Alt to finish. Keys like F2 work too.<br><b>Esc</b> always goes one step back, from any window or page.<br><b>Tab</b> goes to the next box, <b>Shift + Tab</b> to the one before.<br><b>Home</b> goes to the first line of a list, <b>End</b> to the last one.</p><div id="keyList" class="keylist"></div>', { save: async () => {
+    dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY. Then hold <b>Alt</b> and press 1, 2 or 3 letters one after another, for example <b>Alt + PW</b> for Party Wise. Let go of Alt to finish. Keys like F2 work too.<br><b>Esc</b> always goes one step back, from any window or page. After a shortcut it goes back to the page before.<br><b>Ctrl + click</b> on a line of the menus opens that page in a new tab.<br><b>Tab</b> goes to the next box, <b>Shift + Tab</b> to the one before.<br><b>Home</b> goes to the first line of a list, <b>End</b> to the last one.</p><div id="keyList" class="keylist"></div>', { save: async () => {
       if (asking) throw new Error('Press the keys first, or press Esc.'); const { data, error } = await sb.auth.updateUser({ data: { apex_shortcuts: { ...keysNow } } }); if (error) throw error; user = data.user; showKeys(); return 'Shortcuts saved';
     } }); drawKeys();
   },
@@ -707,8 +720,9 @@ async function output(kind, name, b) {
 }
 
 /* ---------- events ---------- */
-/* the pages that were visited, each one once, so that Esc can go back page by page on a small screen. On a computer Esc closes the page and shows the manager names of its menu again, to choose the next page */
-let trail = [];
+/* the pages that were visited, each one once, so that Esc can go back page by page on a small screen. On a computer Esc closes a page that was opened from the menu and shows the manager names of its menu again, to choose the next page.
+   A page that was opened with a shortcut goes back to the page before it, as it was left, also over several pages */
+let trail = [], byKey = false;
 const here = () => ({ page: [tab, ...({ inventory: inv === 'requisition' ? [inv, rqView] : [inv], report: [repView], master: [mas], delivery: [dl], order: [ord] }[tab] || [])].join(), tab, ord, inv, repView, rqView, mas, dl });
 const showRq = v => { rqModes[rqView] = $('rqMode').value; rqView = v; $('rqMode').value = rqModes[v]; };
 const showMas = v => { if (mas !== v) { mas = v; $('maSearch').value = ''; delete limits.master; } };
@@ -719,15 +733,16 @@ const showDl = v => { dl = v; if (v !== 'entry' && dlOf !== v) { dlOf = v; empty
 const showOrd = v => { ord = v; if (v !== 'entry' && ordOf !== v) { ordOf = v; empty('oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'); $('oeDate').value = 'all'; $('oeSort').value = 'new'; delete limits.orders; } };
 const showInv = v => { inv = v; if ((v === 'receives' || v === 'editReceive') && fgOf !== v) { fgOf = v; empty('fgFrom', 'fgTo', 'fgSearch'); delete limits.receive; } };
 const go = f => {
-  const was = { ...here(), y: scrollY, line: at[inv === 'stock' ? 'stTable' : 'rqTable'] }; clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); f(); const now = here().page;
-  if (now !== was.page) trail = [...trail.filter(p => p.page !== was.page && p.page !== now), was]; render(); scrollTo(0, 0); anew = true;
+  const was = { ...here(), y: scrollY, line: at[inv === 'stock' ? 'stTable' : 'rqTable'], limits: { ...limits }, boxes: $$('main [data-f]').filter(x => shows(x) && !DAILY.includes(x.id)).map(x => [x.id, x.value]), lists: $$('main .scroll').filter(shows).map(x => x.scrollTop) }; clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); f(); const now = here().page;
+  if (now !== was.page) trail = firstPage() ? [...trail.filter(p => p.page !== was.page && p.page !== now), was] : byKey ? [...trail, was].slice(-50) : []; render(); scrollTo(0, 0); anew = true;
 };
 function goBack() {
-  if (!firstPage()) { if (!tab) return; const b = nowOn(); tab = ''; trail = []; render(); atTop(); scrollTo(0, 0); return menuAgain(b); }
+  if (!firstPage() && !trail.at(-1)?.tab) { if (!tab) return; const b = nowOn(); tab = ''; trail = []; render(); atTop(); scrollTo(0, 0); return menuAgain(b); }
   const p = trail.pop() || (tab === firstPage() && (!tab || ord === 'entry') ? null : { tab: firstPage(), ord: 'entry', y: 0 }); if (!p) return; tab = p.tab;
   if (tab === 'order') showOrd(p.ord); if (tab === 'inventory') { showInv(p.inv); if (inv === 'requisition') { showRq(p.rqView); at.rqTable = p.line; } if (inv === 'stock') at.stTable = p.line; }
   if (tab === 'report') repView = p.repView; if (tab === 'master') showMas(p.mas); if (tab === 'delivery') showDl(p.dl);
-  render(); atTop(); if (lined()) { mark(lined(), true); $(lined()).querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } scrollTo(0, p.y);
+  p.boxes?.forEach(([i, v]) => { $(i).value = v; }); if (p.limits) limits = p.limits;
+  render(); atTop(); if (lined()) { mark(lined(), true); $(lined()).querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } if (p.lists) $$('main .scroll').filter(shows).forEach((x, i) => { x.scrollTop = p.lists[i] || 0; }); scrollTo(0, p.y);
 }
 /* the lists that drop down from the names in the menu */
 let menuOf = null, byHover = false, bySelf = false, hoverTimer = 0;
@@ -813,7 +828,7 @@ function takeKey() {
   keysNow[id] = k; asking = ''; err.textContent = ''; drawKeys(); $$('.keyset').find(b => b.dataset.id === id).focus({ preventScroll: true });
 }
 const listening = () => asking && $('dlg').open && $('keyList');
-function runJob(k) { const m = myKeys(), job = ALLJOBS.find(([id]) => m[id] === k); typed = ''; clearTimeout(typedTimer); if (!job) return; shutWin(); document.querySelector('#head ' + job[2]).click(); job[3]?.(); }
+function runJob(k) { const m = myKeys(), job = ALLJOBS.find(([id]) => m[id] === k); typed = ''; clearTimeout(typedTimer); if (!job) return; shutWin(); byKey = true; try { document.querySelector('#head ' + job[2]).click(); } finally { byKey = false; } job[3]?.(); }
 function drawKeys() { const y = $('keyList').scrollTop; $('keyList').innerHTML = JOBS.map(([t, l]) => `<h3>${t}</h3>${l.map(([id, name]) => `<div class="keyrow"><span>${name}</span><button type="button" class="btn xs keyset ${asking === id ? 'ask' : keysNow[id] ? '' : 'white'}" data-act="setKey" data-id="${id}" aria-label="Keys for ${name}">${asking === id ? 'PRESS KEYS...' : keysNow[id] ? keyName(keysNow[id]) : 'SET KEY'}</button>${keysNow[id] ? `<button type="button" class="btn xs red" data-act="dropKey" data-id="${id}" aria-label="Remove the keys of ${name}">X</button>` : '<i></i>'}</div>`).join('')}`).join(''); $('keyList').scrollTop = y; }
 /* the chosen keys are written beside the names in the menus */
 function showKeys() { const m = myKeys(); $$('.menu button kbd').forEach(x => x.remove()); ALLJOBS.forEach(([id, name, sel, then]) => { const b = document.querySelector('#head ' + sel); if (!b || (then && b.dataset.mas)) return; b.title = m[id] ? 'Shortcut: ' + keyName(m[id]) : ''; if (m[id] && b.closest('.menu')) { const k = document.createElement('kbd'); k.textContent = keyName(m[id]).replaceAll(' + ', '+'); b.append(k); } }); }
@@ -841,7 +856,14 @@ addEventListener('keyup', e => {
 addEventListener('blur', () => { typed = ''; wrong = false; if (heard) { heard = ''; if (listening()) drawKeys(); } });
 $('dlg').addEventListener('close', () => { asking = heard = ''; });
 addEventListener('resize', () => closeMenu()); $('tabs').addEventListener('scroll', () => { if (menuOf) { const r = menuOf.getBoundingClientRect(), m = $('menu-' + menuOf.dataset.menu), h = $('head').getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; } }, { passive: true });
+/* a page of the menus opens in a new tab of the browser with Ctrl + click, Ctrl + Enter or the middle button of the mouse. The address of the new tab says which page (#inv=stock) */
+const PAGES = ['tab', 'ord', 'dl', 'rv', 'mas', 'inv', 'rq'], pageLine = e => { const b = e.target.closest?.('#head button'), k = b && PAGES.find(x => b.dataset[x]); return k && `#${k}=${b.dataset[k]}`; };
+const newTab = e => { const p = pageLine(e); if (p) { e.preventDefault(); open(location.pathname + location.search + p, '_blank', 'noopener'); } return !!p; };
+document.addEventListener('mousedown', e => { if (e.button === 1 && pageLine(e)) e.preventDefault(); }); document.addEventListener('auxclick', e => { if (e.button === 1) newTab(e); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.repeat && user && !document.querySelector('dialog[open]')) newTab(e); });
+function askedPage() { const m = /^#(tab|ord|dl|rv|mas|inv|rq)=(\w+)$/.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search); return document.querySelector(`#head [data-${m[1]}="${m[2]}"]`); }
 document.addEventListener('click', e => {
+  if ((e.ctrlKey || e.metaKey) && newTab(e)) return;
   const l = e.target.closest('tr.line'); if (l) mark(l.closest('#stTable, #rqTable, #winTable').id, !e.target.closest('button'), l);
   const b = e.target.closest('button, tr.tap'); if (!b) return; const d = b.dataset;
   if (d.fold !== undefined) { byHover = false; setFold(b, b.getAttribute('aria-expanded') !== 'true'); return; }
@@ -1024,15 +1046,15 @@ async function enter(u) {
   if (refused || user?.id === u.id) return; if (stale()) return void tired(); user = u; fresh(); notice = '';
   try {
     /* the app shows at once; the database itself gives nothing to an account that may not use the system */
-    if (!firstPage()) { tab = ''; render(); } $('login').hidden = true; $('app').hidden = false; $('loadStatus').textContent = 'Loading...'; joined = false; showKeys(); firstMenu();
-    const lists = loadAll(); lists.catch(() => {}); const member = await run(sb.rpc('apex_is_member')); if (user?.id !== u.id) return;
+    if (!firstPage()) { tab = ''; render(); } $('login').hidden = true; $('app').hidden = false; $('loadStatus').textContent = 'Loading...'; joined = false; showKeys(); const asked = askedPage(); if (asked) asked.click(); else firstMenu();
+    const mine = ownCart(), lists = loadAll(); lists.catch(() => {}); const member = await run(sb.rpc('apex_is_member')); if (user?.id !== u.id) return;
     if (!member) { notice = 'This account may not use this system.'; refused = true; leave(); try { await sb.auth.signOut({ scope: 'local' }); } finally { setTimeout(() => { refused = false; }, 0); } return; }
-    await lists; if (user?.id !== u.id) return; bringCart(); showKeys(); if (menuOf) fitMenus(); nightly();
+    await lists; await mine; if (user?.id !== u.id) return; bringCart(); showKeys(); if (menuOf) fitMenus(); nightly();
     sb.auth.getUser().then(({ data }) => { if (user && data?.user?.id === user.id) { user = data.user; showKeys(); if (menuOf) fitMenus(); } }, () => {}); /* shortcuts changed on another computer */
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { arrived++; if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe(linked);
   } catch (e) { user = null; document.documentElement.classList.remove('opening'); $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
-function leave() { document.documentElement.classList.remove('opening'); closeMenu(); trail = []; user = null; loaded = false; cart = []; cartHtml = ''; $('oCart').innerHTML = ''; ['oMarketer', 'oParty', 'oProduct'].forEach(i => combos[i].set(null)); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'fgTotal', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
+function leave() { document.documentElement.classList.remove('opening'); closeMenu(); trail = []; user = null; loaded = false; cart = []; cartHtml = ''; $('oCart').innerHTML = ''; ['oMarketer', 'oParty', 'oProduct'].forEach(i => combos[i].set(null)); ['oQty', 'oPrice', 'oNote'].forEach(i => $(i).value = ''); if (channel) sb.removeChannel(channel); channel = null; TABLES.forEach(t => DB[t] = new Map()); V = null; shut(); shutWin(); ['winTitle', 'winInfo', 'winTiles', 'winTable', 'winTotal', 'hisTiles', 'oeTable', 'oeParty', 'dlTable', 'repView', 'hisTable', 'opTable', 'fgList', 'fgTotal', 'rqTable', 'stTable', 'pmTable', 'pmTiles', 'pmHead', 'maTable', 'bkTable', 'acTable'].forEach(i => $(i).innerHTML = ''); $('app').hidden = true; $('login').hidden = false; document.title = NAME; act.toLogin(); $('fLogin').querySelector('.err').textContent = notice; }
 sb.auth.onAuthStateChange((_, s) => setTimeout(() => s?.user ? enter(s.user) : leave(), 0));
 window.apexReady = true; if (window.apexEarly) $('fLogin').requestSubmit();
 }
