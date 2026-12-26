@@ -119,7 +119,7 @@ combo('pmProduct', { items: prItems, pick: () => draw.inventory(), clear: () => 
 const q2 = t => `<span class="q l">${t}</span>`, q = (n, c) => `<span class="q ${c}">${num(n)}</span>`, note = o => o.note ? `<br><span class="note">${esc(o.note)}</span>` : '';
 const status = o => o.pend > 0 ? '<span class="q p">PENDING</span>' : '<span class="q g">COMPLETED</span>';
 const btn = (t, act, id, c = '') => `<button type="button" class="btn xs ${c}" data-act="${act}" data-id="${esc(id)}">${t}</button>`;
-const at = {}; /* the marked line of the stock report and of the window */
+const at = {}; /* the marked line of the stock report, the requisition reports and the window */
 function mark(id, focus, tr) {
   const box = $(id), old = box.querySelector('tr.on'); tr ||= $$('tr.line', box).find(x => x.dataset.n === at[id]) || box.querySelector('tr.line'); if (!tr) return;
   if (old) { old.classList.remove('on'); old.tabIndex = -1; old.removeAttribute('aria-current'); }
@@ -166,16 +166,16 @@ const rowsOf = {
   report: () => view().orders.filter(o => o.pend > 0 && pick('rMarketer', 'rParty')(o)),
   history: () => view().orders.filter(pick('hMarketer', 'hParty')).sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i),
   receive() { const a = $('fgFrom').value, b = $('fgTo').value; return received().filter(r => (!a || r.receive_date >= a) && (!b || r.receive_date <= b) && has($('fgSearch').value, r.code, r.name, r.voucher_no)); },
-  requisition() {
+  requisition(s = $('rqSearch').value) {
     const ord = new Map(); rqOrders().forEach(o => ord.set(o.product_id, r3((ord.get(o.product_id) || 0) + o.pend)));
-    return view().products.filter(p => has($('rqSearch').value, p.code, p.name)).map(p => { const t = ord.get(p.id) || 0; return { ...p, order: t, req: r3(Math.max(0, t - p.stock)) }; }).filter(p => $('rqMode').value === 'all' || p.req > 0);
+    return view().products.filter(p => has(s, p.code, p.name)).map(p => { const t = ord.get(p.id) || 0; return { ...p, order: t, req: r3(Math.max(0, t - p.stock)) }; }).filter(p => $('rqMode').value === 'all' || p.req > 0);
   },
   /* the same shortage, party by party: the stock goes to the oldest pending order first, so both views add up to the same number */
   partyRequisition(s = $('rqSearch').value) {
     const left = new Map(), g = new Map(), all = $('rqMode').value === 'all';
     rqOrders().sort((x, y) => x.date.localeCompare(y.date) || x.i - y.i).forEach(o => {
       const have = left.get(o.product_id) ?? (view().prods.get(o.product_id)?.stock || 0), from = Math.max(0, Math.min(o.pend, have)); left.set(o.product_id, r3(have - from));
-      const p = g.get(o.party_id) || g.set(o.party_id, { id: o.party_id, marketer_id: o.marketer_id, marketer: o.marketer, party: o.party, items: new Map(), short: [] }).get(o.party_id), x = p.items.get(o.product_id) || p.items.set(o.product_id, { code: o.code, name: o.name, order: 0, from: 0, req: 0 }).get(o.product_id);
+      const p = g.get(o.party_id) || g.set(o.party_id, { id: o.party_id, marketer_id: o.marketer_id, marketer: o.marketer, party: o.party, items: new Map(), short: [] }).get(o.party_id), x = p.items.get(o.product_id) || p.items.set(o.product_id, { id: o.product_id, code: o.code, name: o.name, order: 0, from: 0, req: 0 }).get(o.product_id);
       x.order = r3(x.order + o.pend); x.from = r3(x.from + from); x.req = r3(x.order - x.from); if (o.pend > from) p.short.push(o);
     });
     return [...g.values()].map(p => { const every = [...p.items.values()].filter(x => all || x.req > 0), rows = every.filter(x => has(s, p.party, p.marketer, x.code, x.name)).sort((x, y) => byCode(x.code, y.code)); return { ...p, rows, all: every.length, order: sum(rows, x => x.order), from: sum(rows, x => x.from), req: sum(rows, x => x.req) }; }).filter(p => p.rows.length).sort((x, y) => natural(x.marketer, y.marketer) || natural(x.party, y.party));
@@ -263,7 +263,7 @@ function requisitionWin() {
   const x = requisitionOf(win.key); if (!x) return false;
   $('winTitle').textContent = x.party; $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
   $('winInfo').innerHTML = [['Marketer', x.marketer], ['Products', num(x.all)]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('');
-  $('winTable').innerHTML = table('win', [['Code', 'l', p => `<span class="code">${esc(p.code)}</span>`, 'nw'], ['Product Name', 'l', p => `${esc(p.name)}<small class="under">Pending ${num(p.order)}<br>From Stock ${num(p.from)}</small>`], ['Pending Order', 'c', p => q(p.order, 'a')], ['From Stock', 'c', p => q(p.from, 'l')], ['Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], x.rows, '');
+  $('winTable').innerHTML = table('win', [['Code', 'l', p => `<span class="code">${esc(p.code)}</span>`, 'nw'], ['Product Name', 'l', p => `${esc(p.name)}<small class="under">Pending ${num(p.order)}<br>From Stock ${num(p.from)}</small>`], ['Pending Order', 'c', p => q(p.order, 'a')], ['From Stock', 'c', p => q(p.from, 'l')], ['Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], x.rows, '', () => null);
   $('winTotal').innerHTML = `<span>Pending Order: ${num(x.order)}</span><span>From Stock: ${num(x.from)}</span><span>Total Requisition: <b>${num(x.req)}</b></span>`; return true;
 }
 /* everything that was received under one voucher. Opened from a product (slip) it is only to look at */
@@ -349,12 +349,14 @@ const draw = {
     if (inv === 'requisition') {
       const party = rqView === 'party'; $('rqTotal').hidden = !party; $('rqTitle').textContent = party ? 'Party Wise Requisition' : 'Product Wise Requisition';
       $('rqSearch').placeholder = party ? 'Search Party / Marketer / Code / Name' : 'Search Code / Name';
-      $('rqNote').textContent = (party ? 'What each party is short of. The current stock is given to the oldest pending order first, and the rest is requisition.' : 'Requisition is the pending order quantity minus the current stock.') + ' Leave the dates empty to count every pending order.';
+      $('rqNote').textContent = (party ? 'What each party is short of. The current stock is given to the oldest pending order first, and the rest is requisition.' : 'Requisition is the pending order quantity minus the current stock.') + ' Leave the dates empty to count every pending order.' + (matchMedia('(pointer:fine)').matches ? party ? ' Type the name of a party or marketer on the keyboard to go to it. Keys: Up, Down and Enter.' : ' Type a code on the keyboard to go to it. Keys: Up and Down.' : '');
+      const held = $('rqTable').contains(document.activeElement);
       if (party) {
         const g = rowsOf.partyRequisition(), n = limits.rqParty || 40; $('rqTotal').innerHTML = `<span>Total Parties: ${num(g.length)}</span>${rqBelow() ? `<span>Stock below zero (no party): ${num(rqBelow())}</span>` : ''}<span>Total Requisition: <b>${num(sum(g, x => x.req))}</b></span>`;
         const by = new Map(); g.forEach(x => { const m = by.get(x.marketer_id); if (m) m.push(x); else by.set(x.marketer_id, [x]); }); const all = [...by.values()];
-        $('rqTable').innerHTML = all.slice(0, n).map((l, i) => `<div class="group seller"><div class="gh"><div><small>Marketer</small><h3>${esc(l[0].marketer)}</h3></div><div class="sums"><span><small>Parties</small><b>${num(l.length)}</b></span><span><small>Pending Order</small><b>${num(sum(l, x => x.order))}</b></span><span><small>Total Requisition</small><b>${num(sum(l, x => x.req))}</b></span></div></div>${table('rq' + i, [['Party Name', 'l', x => `<b>${esc(x.party)}</b><small class="under">Products: ${items(x)}<br>Pending ${num(x.order)}<br>From Stock ${num(x.from)}</small>`], ['Products', 'c', x => q2(items(x))], ['Pending Order', 'c', x => q(x.order, 'a')], ['From Stock', 'c', x => q(x.from, 'l')], ['Requisition', 'c', x => q(x.req, x.req > 0 ? 'p' : 'l')], ['Action', 'c', x => `<div class="row">${btn('VIEW', 'viewRq', x.id)}${x.short.length ? btn('DELETE', 'delRq', x.id, 'red') : ''}</div>`]], l, '')}</div>`).join('') + (all.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="rqParty">SHOW MORE (${num(all.length - n)} left)</button>` : '') || '<p class="empty">No party has a requisition here.</p>';
-      } else $('rqTable').innerHTML = table('requisition', [['SL', 'c', p => p.sl], ['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.stock, 'l')], ['Total Order', 'c', p => q(p.order, 'a')], ['Total Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], rowsOf.requisition().map((p, i) => ({ ...p, sl: i + 1 })), 'No products here.');
+        $('rqTable').innerHTML = all.slice(0, n).map((l, i) => `<div class="group seller"><div class="gh"><div><small>Marketer</small><h3>${esc(l[0].marketer)}</h3></div><div class="sums"><span><small>Parties</small><b>${num(l.length)}</b></span><span><small>Pending Order</small><b>${num(sum(l, x => x.order))}</b></span><span><small>Total Requisition</small><b>${num(sum(l, x => x.req))}</b></span></div></div>${table('rq' + i, [['Party Name', 'l', x => `<b>${esc(x.party)}</b><small class="under">Products: ${items(x)}<br>Pending ${num(x.order)}<br>From Stock ${num(x.from)}</small>`], ['Products', 'c', x => q2(items(x))], ['Pending Order', 'c', x => q(x.order, 'a')], ['From Stock', 'c', x => q(x.from, 'l')], ['Requisition', 'c', x => q(x.req, x.req > 0 ? 'p' : 'l')], ['Action', 'c', x => `<div class="row">${btn('VIEW', 'viewRq', x.id)}${x.short.length ? btn('DELETE', 'delRq', x.id, 'red') : ''}</div>`]], l, '', () => null)}</div>`).join('') + (all.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="rqParty">SHOW MORE (${num(all.length - n)} left)</button>` : '') || '<p class="empty">No party has a requisition here.</p>';
+      } else $('rqTable').innerHTML = table('requisition', [['SL', 'c', p => p.sl], ['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.stock, 'l')], ['Total Order', 'c', p => q(p.order, 'a')], ['Total Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], rowsOf.requisition().map((p, i) => ({ ...p, sl: i + 1 })), 'No products here.', () => null);
+      mark('rqTable', held);
     }
     if (inv === 'movement') {
       const m = rowsOf.movement(); $('pmOwn').hidden = $('pmPeriod').value !== 'own'; $('pmBy').disabled = !m.one;
@@ -491,7 +493,7 @@ const act = {
     if (w) await Promise.race([new Promise(ok => { const m = new MessageChannel(); m.port1.onmessage = ok; w.postMessage('refresh', [m.port2]); }), new Promise(ok => setTimeout(ok, 10000))]);
     location.reload();
   },
-  close: shut, closeWin: backWin, viewOrder(key) { win = { kind: 'order', key, edit: ord === 'edit' }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewStock(key) { if (String(getSelection()).trim()) return; win = { kind: 'stock', key, y: 0 }; at.winTable = ''; delete limits.win; drawWin(); }, viewBill(id) { const o = view().orders.find(x => x.id === id); if (o) opened('bill', o.bill, id); }, viewSlip(id) { const r = DB.receives.get(id); if (r) opened('slip', voucherKey(r), id); }, viewRq(key) { win = { kind: 'requisition', key }; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: inv === 'editReceive' ? 'receive' : 'slip', key }; at.winTable = ''; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key, pend: dl === 'pending', edit: dl === 'edit' }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
+  close: shut, closeWin: backWin, viewOrder(key) { win = { kind: 'order', key, edit: ord === 'edit' }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewStock(key) { if (String(getSelection()).trim()) return; win = { kind: 'stock', key, y: 0 }; at.winTable = ''; delete limits.win; drawWin(); }, viewBill(id) { const o = view().orders.find(x => x.id === id); if (o) opened('bill', o.bill, id); }, viewSlip(id) { const r = DB.receives.get(id); if (r) opened('slip', voucherKey(r), id); }, viewRq(key) { win = { kind: 'requisition', key }; at.winTable = ''; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: inv === 'editReceive' ? 'receive' : 'slip', key }; at.winTable = ''; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key, pend: dl === 'pending', edit: dl === 'edit' }; delete limits.win; drawWin(); }, today() { $('orderDate').value = today(); render(); keepCart(); }, yesterday() { $('orderDate').value = yesterday(); render(); keepCart(); },
   more(k) { limits[k] = (limits[k] || first(k)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
@@ -717,15 +719,15 @@ const showDl = v => { dl = v; if (v !== 'entry' && dlOf !== v) { dlOf = v; empty
 const showOrd = v => { ord = v; if (v !== 'entry' && ordOf !== v) { ordOf = v; empty('oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'); $('oeDate').value = 'all'; $('oeSort').value = 'new'; delete limits.orders; } };
 const showInv = v => { inv = v; if ((v === 'receives' || v === 'editReceive') && fgOf !== v) { fgOf = v; empty('fgFrom', 'fgTo', 'fgSearch'); delete limits.receive; } };
 const go = f => {
-  const was = { ...here(), y: scrollY, line: at.stTable }; clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); f(); const now = here().page;
+  const was = { ...here(), y: scrollY, line: at[inv === 'stock' ? 'stTable' : 'rqTable'] }; clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); f(); const now = here().page;
   if (now !== was.page) trail = [...trail.filter(p => p.page !== was.page && p.page !== now), was]; render(); scrollTo(0, 0); anew = true;
 };
 function goBack() {
   if (!firstPage()) { if (!tab) return; const b = nowOn(); tab = ''; trail = []; render(); atTop(); scrollTo(0, 0); return menuAgain(b); }
   const p = trail.pop() || (tab === firstPage() && (!tab || ord === 'entry') ? null : { tab: firstPage(), ord: 'entry', y: 0 }); if (!p) return; tab = p.tab;
-  if (tab === 'order') showOrd(p.ord); if (tab === 'inventory') { showInv(p.inv); if (inv === 'requisition') showRq(p.rqView); if (inv === 'stock') at.stTable = p.line; }
+  if (tab === 'order') showOrd(p.ord); if (tab === 'inventory') { showInv(p.inv); if (inv === 'requisition') { showRq(p.rqView); at.rqTable = p.line; } if (inv === 'stock') at.stTable = p.line; }
   if (tab === 'report') repView = p.repView; if (tab === 'master') showMas(p.mas); if (tab === 'delivery') showDl(p.dl);
-  render(); atTop(); if (tab === 'inventory' && inv === 'stock') { mark('stTable', true); $('stTable').querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } scrollTo(0, p.y);
+  render(); atTop(); if (lined()) { mark(lined(), true); $(lined()).querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } scrollTo(0, p.y);
 }
 /* the lists that drop down from the names in the menu */
 let menuOf = null, byHover = false, bySelf = false, hoverTimer = 0;
@@ -840,7 +842,7 @@ addEventListener('blur', () => { typed = ''; wrong = false; if (heard) { heard =
 $('dlg').addEventListener('close', () => { asking = heard = ''; });
 addEventListener('resize', () => closeMenu()); $('tabs').addEventListener('scroll', () => { if (menuOf) { const r = menuOf.getBoundingClientRect(), m = $('menu-' + menuOf.dataset.menu), h = $('head').getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; } }, { passive: true });
 document.addEventListener('click', e => {
-  const l = e.target.closest('tr.line'); if (l) mark(l.closest('#stTable, #winTable').id, true, l);
+  const l = e.target.closest('tr.line'); if (l) mark(l.closest('#stTable, #rqTable, #winTable').id, !e.target.closest('button'), l);
   const b = e.target.closest('button, tr.tap'); if (!b) return; const d = b.dataset;
   if (d.fold !== undefined) { byHover = false; setFold(b, b.getAttribute('aria-expanded') !== 'true'); return; }
   if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && (byHover || bySelf)) byHover = bySelf = false; else openMenu(d.menu, b); return; }
@@ -848,7 +850,7 @@ document.addEventListener('click', e => {
   else if (d.ord) go(() => { tab = 'order'; showOrd(d.ord); });
   else if (d.mas) go(() => { tab = 'master'; showMas(d.mas); });
   else if (d.dl) go(() => { tab = 'delivery'; showDl(d.dl); });
-  else if (d.rq) go(() => { tab = 'inventory'; inv = 'requisition'; showRq(d.rq); });
+  else if (d.rq) go(() => { tab = 'inventory'; inv = 'requisition'; showRq(d.rq); at.rqTable = ''; }), mark('rqTable', true);
   else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
 });
 /* after a save in one of these lists it goes back to how it was: search box empty, full list, from the top */
@@ -913,7 +915,7 @@ document.addEventListener('keydown', e => {
 const LISTS = '#oeTable, #oeParty, #dlTable, #repView, #hisTable, #opTable, #fgList, #rqTable, #stTable, #pmTable, #maTable, #bkTable, #acTable';
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !['Home', 'End'].includes(e.key) || !user || menuOf) return;
-  const t = e.target, end = e.key === 'End', d = $$('dialog[open]').at(-1); if (d && d.id !== 'win' || t.matches('select, textarea')) return;
+  const t = e.target, end = e.key === 'End', d = $$('dialog[open]').at(-1); if (d && d.id !== 'win' || t.closest('select, textarea')) return;
   if (t.matches('input') && t.type !== 'date' && t.value && !(t.selectionStart === t.selectionEnd && t.selectionStart === (end ? t.value.length : 0))) return;
   if (t.dataset.f) { clearTimeout(pending); draw[t.dataset.f](); } /* what was just typed counts at once */
   const boxes = d ? [$('winTable')] : $$(LISTS).filter(x => x.getClientRects().length && x.querySelector('tbody tr')), rows = b => $$('tbody tr', b); if (!boxes.length || !rows(boxes[0]).length) return; e.preventDefault();
@@ -923,32 +925,49 @@ document.addEventListener('keydown', e => {
   const box = boxes[i], to = end ? all(box).at(-1) : rows(box)[0]; boxes.forEach(b => b !== box && b.querySelector('tr.on')?.classList.remove('on')); mark(box.id, true, to);
   if (!end) { $$('.scroll', box).forEach(x => { x.scrollTop = 0; }); if (!d && !i) scrollTo(0, 0); } to.scrollIntoView({ block: 'nearest' });
 });
-/* In the stock report a code that is typed, without going to any box, marks the line of that product at once. Nothing else shows on the screen. Spaces and signs do not count: 101a finds 101 A.
-   Codes may follow each other without a pause: a letter that no longer fits after a whole model number starts the next code (102205 is 102, then 205). cut is where that number ended */
+/* In the stock report and in the two requisition reports a code that is typed, without going to any box, marks the line of that product at once. Nothing else shows on the screen. Spaces and signs do not count: 101a finds 101 A.
+   Codes may follow each other without a pause: a letter that no longer fits after a whole model number starts the next code (102205 is 102, then 205). cut is where that number ended.
+   The lines of Party Wise Requisition are parties, so there the name of a party or a marketer is typed, and a code in the window of a party */
 let spelled = '', spelledAt = 0, cut = 0; const bare = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-document.addEventListener('pointerdown', () => { spelled = ''; });
-document.addEventListener('keydown', e => {
-  if (e.key === 'Shift') return;
-  const t = e.target, key = /^[ -~]$/.test(e.key) ? e.key : e.key.length === 1 ? e.code.replace(/^(Key|Digit|Numpad)(?=.$)/, '') : '', back = e.key === 'Backspace'; /* a Bangla keyboard gives the same letters */
-  if (e.timeStamp - spelledAt > 1500) spelled = '';
-  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !user || menuOf || tab !== 'inventory' || inv !== 'stock' || document.querySelector('dialog[open]') || t.matches('input, select, textarea') || !(key.length === 1 || back) || !spelled && !bare(key)) { spelled = ''; return; }
-  e.preventDefault(); spelledAt = e.timeStamp; if (!back && !bare(key)) return; if (!spelled) cut = 0; spelled = back ? spelled.slice(0, -1) : spelled + bare(key); cut = Math.min(cut, spelled.length); if (!spelled) return;
+const lined = () => ({ stock: 'stTable', requisition: 'rqTable' })[tab === 'inventory' && !menuOf && !$('app').hidden && inv];
+/* the product of what was typed. What was typed before it is dropped */
+function codeTyped() {
   const codes = view().products.map(p => [bare(p.code), p]), find = w => (codes.find(([c]) => c === w) || codes.find(([c]) => c.startsWith(w)))?.[1];
   const whole = w => { const x = new RegExp('^[^a-z0-9]*' + [...w].join('[^a-z0-9]*') + (/\d$/.test(w) ? '(?!\\d)' : '(?![a-z0-9])'), 'i'); return codes.find(([c, p]) => c.startsWith(w) && x.test(p.code))?.[1]; };
   let p = find(spelled); if (!p && cut && cut < spelled.length && (p = find(spelled.slice(cut)))) { spelled = spelled.slice(cut); cut = 0; }
   for (let n = cut + 1; !p && n < spelled.length; n++) if (p = whole(spelled.slice(n))) { spelled = spelled.slice(n); cut = 0; } /* after a wrong letter */
-  if (!p) return; if (whole(spelled)) cut = spelled.length;
-  const line = () => $$('#stTable tr.line').find(x => x.dataset.n === p.id); if (!line()) { if (!has($('stSearch').value, p.code, p.name)) $('stSearch').value = ''; /* the search box was hiding it */ limits.stock = Infinity; draw.inventory(); }
-  const tr = line(), box = tr.closest('.scroll'); mark('stTable', true, tr); box.scrollTop = tr.offsetTop - (box.clientHeight - tr.offsetHeight) / 2; tr.scrollIntoView({ block: 'nearest' }); /* in the middle of the list */
+  if (p && whole(spelled)) cut = spelled.length; return p;
+}
+/* the party of what was typed: its whole name, the start of its name, the name of its marketer, then the other words of both */
+function partyTyped(rows) {
+  const words = s => s.split(/[^a-z0-9]+/i).filter(Boolean).map((_, i, l) => bare(l.slice(i).join(''))), all = rows.map(r => [r, words(r.party), words(r.marketer)]);
+  const by = [w => ([, a]) => a[0] === w, w => ([, a]) => a[0]?.startsWith(w), w => ([, , m]) => m[0]?.startsWith(w), w => ([, a]) => a.some(x => x.startsWith(w)), w => ([, , m]) => m.some(x => x.startsWith(w))];
+  for (let n = 0; n < spelled.length; n++) for (const f of by) { const x = all.find(f(spelled.slice(n))); if (x) { spelled = spelled.slice(n); return x[0]; } }
+}
+document.addEventListener('pointerdown', () => { spelled = ''; });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Shift') return;
+  const t = e.target, key = /^[ -~]$/.test(e.key) ? e.key : e.key.length === 1 ? e.code.replace(/^(Key|Digit|Numpad)(?=.$)/, '') : '', back = e.key === 'Backspace'; /* a Bangla keyboard gives the same letters */
+  const d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && win?.kind === 'requisition' && 'winTable' : lined();
+  if (e.timeStamp - spelledAt > 1500) spelled = '';
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !user || !id || t.closest('input, textarea, select:not(#rqMode), option') || !(key.length === 1 || back) || !spelled && !bare(key)) { spelled = ''; return; }
+  e.preventDefault(); spelledAt = e.timeStamp; if (!back && !bare(key)) return; if (!spelled) cut = 0; spelled = back ? spelled.slice(0, -1) : spelled + bare(key); cut = Math.min(cut, spelled.length); if (!spelled) return;
+  const party = id === 'rqTable' && rqView === 'party', rows = party ? rowsOf.partyRequisition('') : id === 'rqTable' ? rowsOf.requisition('') : id === 'winTable' ? requisitionOf(win.key)?.rows || [] : null;
+  let p = party ? partyTyped(rows) : codeTyped(); if (!p) return;
+  if (rows && !rows.some(r => r.id === p.id)) p = rows.find(r => bare(r.code).startsWith(spelled)); if (!p) return; /* a product without a requisition is not in every list */
+  const line = () => $$('tr.line', $(id)).find(x => x.dataset.n === p.id);
+  for (let m; !line() && (m = $$('.more', $(id))).length;) { m.forEach(x => { limits[x.dataset.id] = Infinity; }); if (d) drawWin(); else draw.inventory(); }
+  if (!line() && !d) { $(id === 'stTable' ? 'stSearch' : 'rqSearch').value = ''; limits.stock = limits.requisition = limits.rqParty = Infinity; draw.inventory(); } /* the search box was hiding it */
+  const tr = line(); if (!tr) return; const box = tr.closest('.scroll'); mark(id, true, tr); box.scrollTop = tr.offsetTop - (box.clientHeight - tr.offsetHeight) / 2; tr.scrollIntoView({ block: party ? 'center' : 'nearest' }); /* in the middle of the list */
 });
-/* Up and Down move the marked line, Enter opens it. It also works from the search box of the stock report */
+/* Up and Down move the marked line, Enter opens it. It also works from the search box of these reports */
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
-  const t = e.target, enter = e.key === 'Enter', d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && 'winTable' : tab === 'inventory' && inv === 'stock' && !$('app').hidden && !menuOf && 'stTable'; if (!id) return;
-  if (t.closest('[data-menu], .menu') || (enter && t.closest('button')) || (t.matches('input, select, textarea') && t.id !== 'stSearch')) return;
-  if (t.id === 'stSearch') { clearTimeout(pending); draw.inventory(); } /* what was just typed counts at once */
+  const t = e.target, enter = e.key === 'Enter', d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && 'winTable' : lined(), search = t.matches('#stSearch, #rqSearch'); if (!id) return;
+  if (t.closest('[data-menu], .menu') || (enter && t.closest('button')) || (t.closest('input, select, textarea') && !search)) return;
+  if (search) { clearTimeout(pending); draw.inventory(); } /* what was just typed counts at once */
   let l = $$('tr.line', $(id)), i = l.findIndex(x => x.classList.contains('on')); if (i < 0) return; e.preventDefault();
-  if (enter) { if (!e.repeat) { l[i].focus({ preventScroll: true }); getSelection().removeAllRanges(); l[i].click(); } return; }
+  if (enter) { if (!e.repeat) { l[i].focus({ preventScroll: true }); getSelection().removeAllRanges(); (l[i].querySelector('[data-act=viewRq]') || l[i]).click(); } return; }
   if (e.key === 'ArrowDown' && i === l.length - 1) { $(id).querySelector('.more')?.click(); l = $$('tr.line', $(id)); }
   const to = l[e.key === 'ArrowDown' ? Math.min(i + 1, l.length - 1) : Math.max(i - 1, 0)]; mark(id, true, to); to.scrollIntoView({ block: 'nearest' });
 });

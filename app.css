@@ -178,7 +178,7 @@ dialog.win[open]{display:flex;flex-direction:column}.win>*{flex:none}#winTable{f
 @media(max-width:900px){#rqTable .seller td .row{flex-direction:column;align-items:stretch}}@media(min-width:601px) and (max-width:900px){#rqTable .seller th:last-child{width:112px}#rqTable .seller :is(th,td){padding-left:6px;padding-right:6px}#rqTable .seller :is(th,td):first-child{padding-left:14px}}
 @media(max-width:600px){#rqTable .seller :is(th,td):is(:nth-child(3),:nth-child(4)){display:none}}
 /* stock report: a line opens the whole life of its product */
-tr.tap{cursor:pointer}tr.tap:hover td{background:var(--tint2)}tbody tr:focus{outline:none}:is(#stTable,#winTable) .scroll{scroll-padding-top:44px}.what{display:block;font-size:13px;line-height:1.45;color:var(--mute);font-weight:500;overflow-wrap:anywhere}
+tr.tap{cursor:pointer}tr.tap:hover td{background:var(--tint2)}tbody tr:focus{outline:none}:is(#stTable,#rqTable,#winTable) .scroll{scroll-padding-top:44px}.what{display:block;font-size:13px;line-height:1.45;color:var(--mute);font-weight:500;overflow-wrap:anywhere}
 @media(max-width:600px){#winTable[data-kind=stock] :is(th,td){display:table-cell}#winTable[data-kind=stock] :is(th,td):first-child{display:none}#winTable[data-kind=stock] .under{margin:0}}
 @media(max-width:380px){#winTable[data-kind=stock] :is(th,td){padding-left:3px;padding-right:3px}}@media(max-width:340px){#winTable[data-kind=stock] :is(th,td){padding-left:2px;padding-right:2px;font-size:11.5px}#winTable[data-kind=stock] .q{padding:3px 6px;font-size:12px}}
 /* the marked line: thicker letters without moving the columns */
