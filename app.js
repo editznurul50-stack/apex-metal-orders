@@ -709,7 +709,7 @@ async function output(kind, name, b) {
 }
 
 /* ---------- events ---------- */
-/* the pages that were visited, each one once, so that Esc can go back page by page. The last step back is the page that the app starts with */
+/* the pages that were visited, each one once, so that Esc can go back page by page on a small screen. On a computer Esc closes the page and shows the manager names of its menu again, to choose the next page */
 let trail = [];
 const here = () => ({ page: [tab, ...({ inventory: inv === 'requisition' ? [inv, rqView] : [inv], report: [repView], master: [mas], delivery: [dl], order: [ord] }[tab] || [])].join(), tab, ord, inv, repView, rqView, mas, dl });
 const showRq = v => { rqModes[rqView] = $('rqMode').value; rqView = v; $('rqMode').value = rqModes[v]; };
@@ -725,6 +725,7 @@ const go = f => {
   if (now !== was.page) trail = [...trail.filter(p => p.page !== was.page && p.page !== now), was]; render(); scrollTo(0, 0); anew = true;
 };
 function goBack() {
+  if (!firstPage()) { if (!tab) return; const b = nowOn(); tab = ''; trail = []; render(); atTop(); scrollTo(0, 0); return menuAgain(b); }
   const p = trail.pop() || (tab === firstPage() && (!tab || ord === 'entry') ? null : { tab: firstPage(), ord: 'entry', y: 0 }); if (!p) return; tab = p.tab;
   if (tab === 'order') showOrd(p.ord); if (tab === 'inventory') { showInv(p.inv); if (inv === 'requisition') showRq(p.rqView); if (inv === 'stock') at.stTable = p.line; }
   if (tab === 'report') repView = p.repView; if (tab === 'master') showMas(p.mas); if (tab === 'delivery') showDl(p.dl);
@@ -753,6 +754,11 @@ function firstMenu() {
   const b = $('tabs').querySelector('[aria-current=true]') || $('tabs').querySelector('button'); b.focus({ preventScroll: true }); if (!b.dataset.menu) return;
   openMenu(b.dataset.menu, b); bySelf = true; document.fonts?.ready.then(() => { if (menuOf) fitMenus(); });
 }
+/* the menu of a page that was closed, with the manager that the page is in marked. BACKUP has no list, so its name is marked */
+function menuAgain(line) {
+  if (!line) return $('tabs').querySelector('[data-tab]').focus({ preventScroll: true });
+  const name = line.closest('.menu').id.slice(5); openMenu(name, $('tabs').querySelector(`[data-menu=${name}]`)); bySelf = true; line.closest('.grp').querySelector('button').focus();
+}
 /* a mouse that rests on the name opens the list too; leaving it closes the list only after a short wait */
 const later = (f, ms) => { clearTimeout(hoverTimer); hoverTimer = setTimeout(f, ms); };
 $$('[data-menu], .menu').forEach(x => {
@@ -770,7 +776,7 @@ document.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !user) return;
   const t = e.target, b = t.closest?.('#tabs button'), m = menuOf && t.closest?.('.menu'), by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], did = () => e.preventDefault(), at = () => menuOf || $('tabs').querySelector('[aria-current=true]') || $('tabs').querySelector('button');
   if (e.key === 'Tab' && bySelf && tab) { closeMenu(); document.activeElement.blur(); been[''] = null; }
-  else if (e.key === 'Escape' && menuOf) { did(); const x = $('menu-' + menuOf.dataset.menu).querySelector('[data-fold][aria-expanded=true]'); if (x) { byHover = false; setFold(x, false); x.focus(); } else closeMenu(true); }
+  else if (e.key === 'Escape' && menuOf) { did(); if (e.repeat) return; /* a long press does not close the menu that it just opened */ const x = $('menu-' + menuOf.dataset.menu).querySelector('[data-fold][aria-expanded=true]'); if (x) { byHover = false; setFold(x, false); x.focus(); } else closeMenu(true); }
   else if (document.querySelector('dialog[open]')) return;
   else if (e.key === 'F10') { did(); at().focus(); }
   else if (by && !ownSides(t)) { did(); beside(b || at(), by, !!m); }
