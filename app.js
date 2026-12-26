@@ -581,7 +581,7 @@ const act = {
   },
   shortcuts() {
     keysNow = myKeys(); asking = '';
-    dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY. Then hold <b>Alt</b> and press 1, 2 or 3 letters one after another, for example <b>Alt + PW</b> for Party Wise. Let go of Alt to finish. Keys like F2 work too.<br><b>Esc</b> always goes one step back, from any window or page.<br><b>Tab</b> goes to the next box, <b>Shift + Tab</b> to the one before.</p><div id="keyList" class="keylist"></div>', { save: async () => {
+    dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY. Then hold <b>Alt</b> and press 1, 2 or 3 letters one after another, for example <b>Alt + PW</b> for Party Wise. Let go of Alt to finish. Keys like F2 work too.<br><b>Esc</b> always goes one step back, from any window or page.<br><b>Tab</b> goes to the next box, <b>Shift + Tab</b> to the one before.<br><b>Home</b> goes to the first line of a list, <b>End</b> to the last one.</p><div id="keyList" class="keylist"></div>', { save: async () => {
       if (asking) throw new Error('Press the keys first, or press Esc.'); const { data, error } = await sb.auth.updateUser({ data: { apex_shortcuts: { ...keysNow } } }); if (error) throw error; user = data.user; showKeys(); return 'Shortcuts saved';
     } }); drawKeys();
   },
@@ -908,16 +908,31 @@ document.addEventListener('keydown', e => {
   if (to.matches('input:not([type=checkbox], [type=radio], [type=date], [type=file])')) to.select();
   if (menuOf && to !== menuOf && !to.closest('.menu')) closeMenu();
 });
-/* Up, Down, Home and End move the marked line, Enter opens it. It also works from the search box of the stock report */
+/* Home goes to the first line of the list on the page or in the window, End to the very last one, also when SHOW MORE still hides it. Where a page has two lists, a second press goes on to the other one.
+   A box with something in it keeps both keys until its cursor is already at that side */
+const LISTS = '#oeTable, #oeParty, #dlTable, #repView, #hisTable, #opTable, #fgList, #rqTable, #stTable, #pmTable, #maTable, #bkTable, #acTable';
 document.addEventListener('keydown', e => {
-  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter'].includes(e.key)) return;
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !['Home', 'End'].includes(e.key) || !user || menuOf) return;
+  const t = e.target, end = e.key === 'End', d = $$('dialog[open]').at(-1); if (d && d.id !== 'win' || t.matches('select, textarea')) return;
+  if (t.matches('input') && t.type !== 'date' && t.value && !(t.selectionStart === t.selectionEnd && t.selectionStart === (end ? t.value.length : 0))) return;
+  if (t.dataset.f) { clearTimeout(pending); draw[t.dataset.f](); } /* what was just typed counts at once */
+  const boxes = d ? [$('winTable')] : $$(LISTS).filter(x => x.getClientRects().length && x.querySelector('tbody tr')), rows = b => $$('tbody tr', b); if (!boxes.length || !rows(boxes[0]).length) return; e.preventDefault();
+  const all = b => { for (let m; (m = $$('.more', b)).length;) { m.forEach(x => { limits[x.dataset.id] = Infinity; }); render(); } return rows(b); };
+  let i = boxes.findIndex(b => b.contains(document.activeElement) && b.querySelector('tr.on')); if (i < 0) i = 0;
+  else if (rows(boxes[i]).at(end ? -1 : 0).matches('.on') && !(end && boxes[i].querySelector('.more'))) i = Math.min(Math.max(i + (end ? 1 : -1), 0), boxes.length - 1);
+  const box = boxes[i], to = end ? all(box).at(-1) : rows(box)[0]; boxes.forEach(b => b !== box && b.querySelector('tr.on')?.classList.remove('on')); mark(box.id, true, to);
+  if (!end) { $$('.scroll', box).forEach(x => { x.scrollTop = 0; }); if (!d && !i) scrollTo(0, 0); } to.scrollIntoView({ block: 'nearest' });
+});
+/* Up and Down move the marked line, Enter opens it. It also works from the search box of the stock report */
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
   const t = e.target, enter = e.key === 'Enter', d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && 'winTable' : tab === 'inventory' && inv === 'stock' && !$('app').hidden && !menuOf && 'stTable'; if (!id) return;
-  if (t.closest('[data-menu], .menu') || (enter && t.closest('button')) || (t.matches('input, select, textarea') && (t.id !== 'stSearch' || e.key === 'Home' || e.key === 'End'))) return;
+  if (t.closest('[data-menu], .menu') || (enter && t.closest('button')) || (t.matches('input, select, textarea') && t.id !== 'stSearch')) return;
   if (t.id === 'stSearch') { clearTimeout(pending); draw.inventory(); } /* what was just typed counts at once */
   let l = $$('tr.line', $(id)), i = l.findIndex(x => x.classList.contains('on')); if (i < 0) return; e.preventDefault();
   if (enter) { if (!e.repeat) { l[i].focus({ preventScroll: true }); getSelection().removeAllRanges(); l[i].click(); } return; }
   if (e.key === 'ArrowDown' && i === l.length - 1) { $(id).querySelector('.more')?.click(); l = $$('tr.line', $(id)); }
-  const to = l[{ ArrowDown: Math.min(i + 1, l.length - 1), ArrowUp: Math.max(i - 1, 0), Home: 0, End: l.length - 1 }[e.key]]; mark(id, true, to); to.scrollIntoView({ block: 'nearest' });
+  const to = l[e.key === 'ArrowDown' ? Math.min(i + 1, l.length - 1) : Math.max(i - 1, 0)]; mark(id, true, to); to.scrollIntoView({ block: 'nearest' });
 });
 $('fgVoucher').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('fgProduct').focus(); } });
 $('autoDl').addEventListener('change', e => keep.set('apex_auto_download', e.target.checked ? '1' : '0'));
