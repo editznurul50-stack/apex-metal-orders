@@ -194,10 +194,10 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 /* the main names one under another, joined like the rows of a sheet. Pressing one opens its lines right under it */
 .menu.mega{width:var(--menu,226px);min-width:0;padding:0;border:1.5px solid var(--teal);border-radius:10px}.mega.size{width:max-content!important}.mega.size .sub{display:block!important}.mega kbd{padding:0;background:none;font-size:11px;font-weight:500}
 .mega button{min-height:44px;padding:0 12px 0 22px;border-radius:0;border-bottom:1px solid var(--line)}.mega button::after{display:none}.mega b{flex:1;font-size:14.5px;font-weight:500}
-.mega button[data-fold]{min-height:48px;padding:0 12px;background:var(--tint2);border-bottom-color:var(--edge)}.mega button[data-fold] b{font-size:15px;font-weight:700;color:var(--deep)}
+.mega button[data-fold]{min-height:48px;padding:0 12px;background:#f3fcfa;border-bottom-color:#cfeee8}.mega button[data-fold] b{font-size:15px;font-weight:700;color:var(--deep)}
 .mega button[data-fold]::after{content:"";display:block;flex:none;width:8px;height:8px;border:solid var(--teal);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
-.mega button[data-fold]:is(:hover,:focus-visible){background:var(--edge)}
-.mega button[data-fold][aria-expanded=true]{background:var(--teal);border-bottom-color:var(--teal)}.mega button[data-fold][aria-expanded=true] b{color:#fff}.mega button[data-fold][aria-expanded=true]::after{border-color:#fff;transform:translateY(2px) rotate(225deg)}
+.mega button[data-fold]:is(:hover,:focus-visible){background:#e0f6f1}
+.mega button[data-fold][aria-expanded=true]{background:#c8ede6;border-bottom-color:#a9dfd5}.mega button[data-fold][aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
 .mega .grp:last-child>button[aria-expanded=false],.mega .grp:last-child .sub button:last-child{border-bottom:0}
 @media(max-width:600px){.menu.mega{width:calc(100% - 16px)}}
 @media(max-width:600px){.tabs.main{gap:8px}.tabs.main button,.tabs.main button[data-menu]{flex:1 1 auto;justify-content:center;padding:0 10px;font-size:13.5px;gap:8px}}
