@@ -364,7 +364,7 @@ const draw = {
       $('pmTable').innerHTML = m.one ? table('movement', [[m.monthly ? 'Month' : 'Date', 'l', r => m.monthly ? monthName(r.key) : dmy(r.key), 'nw'], ...cols, ['Stock After', 'c', r => q(r.stock, r.stock > 0 ? 't' : 'p')]], m.one.rows, 'Nothing was received or sold in these dates.')
         : table('movement', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ...cols, ['Closing Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')], ['Action', 'c', p => btn('VIEW', 'viewProduct', p.id)]], m.list, 'Nothing was received or sold in these dates.');
     }
-    if (inv === 'stock') { $('stNote').textContent = $('stTo').value ? `Stock at the end of ${dmy($('stTo').value)}.` : 'Showing all dates.'; $('stNote').textContent += ' Press a product to see its opening stock, receives and sales.' + (matchMedia('(pointer:fine)').matches ? ' Keys: Up, Down and Enter.' : ''); const held = $('stTable').contains(document.activeElement); $('stTable').innerHTML = table('stock', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.', 'viewStock'); mark('stTable', held); }
+    if (inv === 'stock') { $('stNote').textContent = $('stTo').value ? `Stock at the end of ${dmy($('stTo').value)}.` : 'Showing all dates.'; $('stNote').textContent += ' Press a product to see its opening stock, receives and sales.' + (matchMedia('(pointer:fine)').matches ? ' Type a code on the keyboard to go to it. Keys: Up, Down and Enter.' : ''); const held = $('stTable').contains(document.activeElement); $('stTable').innerHTML = table('stock', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.', 'viewStock'); mark('stTable', held); }
   },
   master() {
     const v = view(), w = masters[mas], rows = masterRows(), all = v[mas].length;
@@ -922,6 +922,23 @@ document.addEventListener('keydown', e => {
   else if (rows(boxes[i]).at(end ? -1 : 0).matches('.on') && !(end && boxes[i].querySelector('.more'))) i = Math.min(Math.max(i + (end ? 1 : -1), 0), boxes.length - 1);
   const box = boxes[i], to = end ? all(box).at(-1) : rows(box)[0]; boxes.forEach(b => b !== box && b.querySelector('tr.on')?.classList.remove('on')); mark(box.id, true, to);
   if (!end) { $$('.scroll', box).forEach(x => { x.scrollTop = 0; }); if (!d && !i) scrollTo(0, 0); } to.scrollIntoView({ block: 'nearest' });
+});
+/* In the stock report a code that is typed, without going to any box, marks the line of that product. Spaces and signs do not count: 101a finds 101 A. The next code starts after a short pause or any other key */
+let spelled = '', spellTimer = 0; const bare = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+const spellEnd = () => { clearTimeout(spellTimer); spelled = ''; $('spell').hidden = true; };
+document.addEventListener('pointerdown', spellEnd);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Shift') return;
+  const t = e.target, key = /^[ -~]$/.test(e.key) ? e.key : e.key.length === 1 ? e.code.replace(/^(Key|Digit|Numpad)(?=.$)/, '') : ''; /* a Bangla keyboard gives the same letters */
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !user || menuOf || tab !== 'inventory' || inv !== 'stock' || document.querySelector('dialog[open]') || t.matches('input, select, textarea') || !(key.length === 1 || e.key === 'Backspace') || !spelled && !bare(key)) return spellEnd();
+  e.preventDefault(); spelled = e.key === 'Backspace' ? spelled.slice(0, -1) : spelled + key; const word = bare(spelled); if (!word) return spellEnd();
+  const find = l => l.find(p => bare(p.code) === word) || l.find(p => bare(p.code).startsWith(word));
+  let p = find(rowsOf.stock()); if (!p && $('stSearch').value && find(view().products)) { $('stSearch').value = ''; draw.inventory(); p = find(rowsOf.stock()); } /* the search box was hiding it */
+  if (p) {
+    const line = () => $$('#stTable tr.line').find(x => x.dataset.n === p.id); if (!line()) { limits.stock = Infinity; draw.inventory(); }
+    const tr = line(), box = tr.closest('.scroll'); mark('stTable', true, tr); box.scrollTop = tr.offsetTop - (box.clientHeight - tr.offsetHeight) / 2; tr.scrollIntoView({ block: 'nearest' }); scrollBy(0, Math.max(0, tr.getBoundingClientRect().bottom + 90 - innerHeight)); /* in the middle of the list and above the label with the code */
+  }
+  $('spell').textContent = p ? `Code: ${spelled.toUpperCase()}` : `No code ${spelled.toUpperCase()}`; $('spell').classList.toggle('bad', !p); $('spell').hidden = false; clearTimeout(spellTimer); spellTimer = setTimeout(spellEnd, 1800);
 });
 /* Up and Down move the marked line, Enter opens it. It also works from the search box of the stock report */
 document.addEventListener('keydown', e => {
