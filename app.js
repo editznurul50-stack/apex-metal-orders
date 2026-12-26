@@ -388,14 +388,16 @@ const draw = {
     } catch (e) { $('bkTable').innerHTML = `<p class="err">${esc(why(e))}</p>`; }
   }
 };
+/* a computer starts with an empty page and shows only what is chosen in the menus; a phone starts with Order Entry */
+const firstPage = () => matchMedia('(min-width:601px)').matches && !document.documentElement.classList.contains('phone') ? '' : 'order';
 /* the line of the menus that opened this page */
 const nowOn = () => $$('.mega button').find(({ dataset: d }) => tab === 'order' ? d.ord === ord : tab === 'delivery' ? d.dl === dl : tab === 'report' ? d.rv === repView : tab === 'master' ? d.mas === mas : tab !== 'inventory' ? d.tab === tab : inv === 'requisition' ? d.rq === rqView : d.inv === inv);
 function render() {
   if (!user) return;
-  $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + tab); const b = nowOn(); $$('.menu button').forEach(x => x.setAttribute('aria-current', x === b));
+  document.documentElement.classList.toggle('blank', !tab); $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + tab); const b = nowOn(); $$('.menu button').forEach(x => x.setAttribute('aria-current', x === b));
   const m = b?.closest('.menu'); $$('#tabs button').forEach(x => x.setAttribute('aria-current', m ? 'menu-' + x.dataset.menu === m.id : x.dataset.tab === tab)); $('where').textContent = m ? [m.getAttribute('aria-label'), b.closest('.grp').getAttribute('aria-label'), b.querySelector('b').textContent].join('  \u203a  ') : ''; $('where').hidden = !m;
   $('loadStatus').textContent = `${num(DB.products.size)} Products, ${num(DB.parties.size)} Parties, ${num(view().bills.size)} Orders`;
-  draw[tab](); drawWin();
+  draw[tab]?.(); drawWin();
 }
 
 /* ---------- order and delivery forms ---------- */
@@ -421,7 +423,7 @@ function keepCart() { if (!user || !loaded) return; const d = $('orderDate').val
 function bringCart() {
   let d; try { d = JSON.parse(keep.get(CART) || 'null'); } catch {} if (!d || d.user !== user.id || !Array.isArray(d.items) || !d.items.length) return drawCart();
   cart = d.items; combos.oMarketer.set(mkItems().find(m => m.id === d.marketer) || null); combos.oParty.set(paItems(() => null)().find(p => p.id === d.party) || null); if (d.date) $('orderDate').value = d.date;
-  $('oDisc').value = partyDisc(); drawCart(); render(); toast('Your unfinished order is still here. Press SUBMIT ORDER to save it.');
+  $('oDisc').value = partyDisc(); drawCart(); render(); toast(tab === 'order' && ord === 'entry' ? 'Your unfinished order is still here. Press SUBMIT ORDER to save it.' : 'Your unfinished order is still here. Open Order Entry to finish it.');
 }
 /* puts the product that is written in the boxes on the list */
 function addToCart() {
@@ -707,7 +709,7 @@ async function output(kind, name, b) {
 }
 
 /* ---------- events ---------- */
-/* the pages that were visited, each one once, so that Esc can go back page by page. The last step back is always Order Entry */
+/* the pages that were visited, each one once, so that Esc can go back page by page. The last step back is the page that the app starts with */
 let trail = [];
 const here = () => ({ page: [tab, ...({ inventory: inv === 'requisition' ? [inv, rqView] : [inv], report: [repView], master: [mas], delivery: [dl], order: [ord] }[tab] || [])].join(), tab, ord, inv, repView, rqView, mas, dl });
 const showRq = v => { rqModes[rqView] = $('rqMode').value; rqView = v; $('rqMode').value = rqModes[v]; };
@@ -723,7 +725,7 @@ const go = f => {
   if (now !== was.page) trail = [...trail.filter(p => p.page !== was.page && p.page !== now), was]; render(); scrollTo(0, 0); anew = true;
 };
 function goBack() {
-  const p = trail.pop() || (tab === 'order' && ord === 'entry' ? null : { tab: 'order', ord: 'entry', y: 0 }); if (!p) return; tab = p.tab;
+  const p = trail.pop() || (tab === firstPage() && (!tab || ord === 'entry') ? null : { tab: firstPage(), ord: 'entry', y: 0 }); if (!p) return; tab = p.tab;
   if (tab === 'order') showOrd(p.ord); if (tab === 'inventory') { showInv(p.inv); if (inv === 'requisition') showRq(p.rqView); if (inv === 'stock') at.stTable = p.line; }
   if (tab === 'report') repView = p.repView; if (tab === 'master') showMas(p.mas); if (tab === 'delivery') showDl(p.dl);
   render(); atTop(); if (tab === 'inventory' && inv === 'stock') { mark('stTable', true); $('stTable').querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } scrollTo(0, p.y);
@@ -767,7 +769,7 @@ const ownSides = t => !!t.closest('select, [contenteditable]') || t.matches('inp
 document.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !user) return;
   const t = e.target, b = t.closest?.('#tabs button'), m = menuOf && t.closest?.('.menu'), by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], did = () => e.preventDefault(), at = () => menuOf || $('tabs').querySelector('[aria-current=true]') || $('tabs').querySelector('button');
-  if (e.key === 'Tab' && bySelf) { closeMenu(); document.activeElement.blur(); been[''] = null; }
+  if (e.key === 'Tab' && bySelf && tab) { closeMenu(); document.activeElement.blur(); been[''] = null; }
   else if (e.key === 'Escape' && menuOf) { did(); const x = $('menu-' + menuOf.dataset.menu).querySelector('[data-fold][aria-expanded=true]'); if (x) { byHover = false; setFold(x, false); x.focus(); } else closeMenu(true); }
   else if (document.querySelector('dialog[open]')) return;
   else if (e.key === 'F10') { did(); at().focus(); }
@@ -898,6 +900,7 @@ document.addEventListener('keydown', e => {
   else if (t && t !== box) i = back ? l.findLastIndex(x => t.compareDocumentPosition(x) & 2 && !x.contains(t)) : l.findIndex(x => t.compareDocumentPosition(x) & 4);
   else if (box === document.body && user) i = back ? l.findIndex(x => x.matches('#tabs [aria-current=true]')) : l.findIndex(x => x.closest('main'));
   else i = back ? -1 : 0;
+  if (!tab && box === document.body && !l.includes(t)) i = l.findIndex(x => x.matches('#tabs button')); /* the empty page has no boxes: the menus are first */
   e.preventDefault(); let to;
   for (let n = l.length; n--; i += back ? -1 : 1) { i = (i + l.length) % l.length; to = l[i]; to.focus(); if (document.activeElement === to) break; }
   if (to.matches('input:not([type=checkbox], [type=radio], [type=date], [type=file])')) to.select();
@@ -967,7 +970,7 @@ async function enter(u) {
   if (refused || user?.id === u.id) return; if (stale()) return void tired(); user = u; fresh(); notice = '';
   try {
     /* the app shows at once; the database itself gives nothing to an account that may not use the system */
-    $('login').hidden = true; $('app').hidden = false; $('loadStatus').textContent = 'Loading...'; joined = false; showKeys(); firstMenu();
+    if (!firstPage()) { tab = ''; render(); } $('login').hidden = true; $('app').hidden = false; $('loadStatus').textContent = 'Loading...'; joined = false; showKeys(); firstMenu();
     const lists = loadAll(); lists.catch(() => {}); const member = await run(sb.rpc('apex_is_member')); if (user?.id !== u.id) return;
     if (!member) { notice = 'This account may not use this system.'; refused = true; leave(); try { await sb.auth.signOut({ scope: 'local' }); } finally { setTimeout(() => { refused = false; }, 0); } return; }
     await lists; if (user?.id !== u.id) return; bringCart(); showKeys(); if (menuOf) fitMenus(); nightly();

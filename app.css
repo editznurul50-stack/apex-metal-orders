@@ -193,6 +193,7 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 :root:not(.phone) .tabs.main:has([aria-expanded=true],:focus-visible) button[aria-current=true]{background:#fff;border-color:var(--edge);color:#0f766e}
 :root:not(.phone) .tabs.main button[aria-expanded=true],:root:not(.phone) .tabs.main:not(:has([aria-expanded=true])) button:focus-visible{background:var(--teal)!important;border-color:var(--teal)!important;color:#fff!important}
 .tabs.main{gap:10px}.tabs.main button:focus-visible{outline:3px solid var(--deep);outline-offset:1px}.tabs.main button{min-height:48px;padding:0 28px;font-size:15px;letter-spacing:.3px;border-radius:14px}.tabs.main button[data-menu]{gap:12px;padding-right:22px}
+.blank body,.blank .freeze{background:#fff}
 .where{margin:2px 4px 10px;font-size:13px;font-weight:500;color:var(--mute);white-space:pre-wrap}
 /* the main names one under another, joined like the rows of a sheet. Pressing one opens its lines right under it */
 .menu.mega{width:var(--menu,226px);min-width:0;padding:0;border:1.5px solid var(--teal);border-radius:10px}.mega.size{width:max-content!important}.mega.size .sub{display:block!important}.mega kbd{padding:0;background:none;font-size:11px;font-weight:500}
