@@ -189,6 +189,9 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 @media(max-width:380px){#winTable[data-kind=bill] :is(th,td){padding-left:3px;padding-right:3px;font-size:12px}#winTable[data-kind=bill] .q{padding:3px 6px;font-size:12px}}
 @media(min-width:381px) and (max-width:600px){#winTable:is([data-kind=bill],[data-kind=slip]) :is(th,td):first-child,#winTable[data-kind=stock] :is(th,td):nth-child(2){padding-left:10px}}
 /* the three main menus */
+/* on a computer the selected colour goes with you: it is on the open menu, or on the name that the arrow keys reached. After closing it is on the menu of the page again */
+:root:not(.phone) .tabs.main:has([aria-expanded=true],:focus-visible) button[aria-current=true]{background:#fff;border-color:var(--edge);color:#0f766e}
+:root:not(.phone) .tabs.main button[aria-expanded=true],:root:not(.phone) .tabs.main:not(:has([aria-expanded=true])) button:focus-visible{background:var(--teal)!important;border-color:var(--teal)!important;color:#fff!important}
 .tabs.main{gap:10px}.tabs.main button:focus-visible{outline:3px solid var(--deep);outline-offset:1px}.tabs.main button{min-height:48px;padding:0 28px;font-size:15px;letter-spacing:.3px;border-radius:14px}.tabs.main button[data-menu]{gap:12px;padding-right:22px}
 .where{margin:2px 4px 10px;font-size:13px;font-weight:500;color:var(--mute);white-space:pre-wrap}
 /* the main names one under another, joined like the rows of a sheet. Pressing one opens its lines right under it */
