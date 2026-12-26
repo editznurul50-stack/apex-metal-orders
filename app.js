@@ -923,22 +923,23 @@ document.addEventListener('keydown', e => {
   const box = boxes[i], to = end ? all(box).at(-1) : rows(box)[0]; boxes.forEach(b => b !== box && b.querySelector('tr.on')?.classList.remove('on')); mark(box.id, true, to);
   if (!end) { $$('.scroll', box).forEach(x => { x.scrollTop = 0; }); if (!d && !i) scrollTo(0, 0); } to.scrollIntoView({ block: 'nearest' });
 });
-/* In the stock report a code that is typed, without going to any box, marks the line of that product. Spaces and signs do not count: 101a finds 101 A. The next code starts after a short pause or any other key */
-let spelled = '', spellTimer = 0; const bare = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-const spellEnd = () => { clearTimeout(spellTimer); spelled = ''; $('spell').hidden = true; };
-document.addEventListener('pointerdown', spellEnd);
+/* In the stock report a code that is typed, without going to any box, marks the line of that product at once. Nothing else shows on the screen. Spaces and signs do not count: 101a finds 101 A.
+   Codes may follow each other without a pause: a letter that no longer fits after a whole model number starts the next code (102205 is 102, then 205). cut is where that number ended */
+let spelled = '', spelledAt = 0, cut = 0; const bare = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+document.addEventListener('pointerdown', () => { spelled = ''; });
 document.addEventListener('keydown', e => {
   if (e.key === 'Shift') return;
-  const t = e.target, key = /^[ -~]$/.test(e.key) ? e.key : e.key.length === 1 ? e.code.replace(/^(Key|Digit|Numpad)(?=.$)/, '') : ''; /* a Bangla keyboard gives the same letters */
-  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !user || menuOf || tab !== 'inventory' || inv !== 'stock' || document.querySelector('dialog[open]') || t.matches('input, select, textarea') || !(key.length === 1 || e.key === 'Backspace') || !spelled && !bare(key)) return spellEnd();
-  e.preventDefault(); spelled = e.key === 'Backspace' ? spelled.slice(0, -1) : spelled + key; const word = bare(spelled); if (!word) return spellEnd();
-  const find = l => l.find(p => bare(p.code) === word) || l.find(p => bare(p.code).startsWith(word));
-  let p = find(rowsOf.stock()); if (!p && $('stSearch').value && find(view().products)) { $('stSearch').value = ''; draw.inventory(); p = find(rowsOf.stock()); } /* the search box was hiding it */
-  if (p) {
-    const line = () => $$('#stTable tr.line').find(x => x.dataset.n === p.id); if (!line()) { limits.stock = Infinity; draw.inventory(); }
-    const tr = line(), box = tr.closest('.scroll'); mark('stTable', true, tr); box.scrollTop = tr.offsetTop - (box.clientHeight - tr.offsetHeight) / 2; tr.scrollIntoView({ block: 'nearest' }); scrollBy(0, Math.max(0, tr.getBoundingClientRect().bottom + 90 - innerHeight)); /* in the middle of the list and above the label with the code */
-  }
-  $('spell').textContent = p ? `Code: ${spelled.toUpperCase()}` : `No code ${spelled.toUpperCase()}`; $('spell').classList.toggle('bad', !p); $('spell').hidden = false; clearTimeout(spellTimer); spellTimer = setTimeout(spellEnd, 1800);
+  const t = e.target, key = /^[ -~]$/.test(e.key) ? e.key : e.key.length === 1 ? e.code.replace(/^(Key|Digit|Numpad)(?=.$)/, '') : '', back = e.key === 'Backspace'; /* a Bangla keyboard gives the same letters */
+  if (e.timeStamp - spelledAt > 1500) spelled = '';
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !user || menuOf || tab !== 'inventory' || inv !== 'stock' || document.querySelector('dialog[open]') || t.matches('input, select, textarea') || !(key.length === 1 || back) || !spelled && !bare(key)) { spelled = ''; return; }
+  e.preventDefault(); spelledAt = e.timeStamp; if (!back && !bare(key)) return; if (!spelled) cut = 0; spelled = back ? spelled.slice(0, -1) : spelled + bare(key); cut = Math.min(cut, spelled.length); if (!spelled) return;
+  const codes = view().products.map(p => [bare(p.code), p]), find = w => (codes.find(([c]) => c === w) || codes.find(([c]) => c.startsWith(w)))?.[1];
+  const whole = w => { const x = new RegExp('^[^a-z0-9]*' + [...w].join('[^a-z0-9]*') + (/\d$/.test(w) ? '(?!\\d)' : '(?![a-z0-9])'), 'i'); return codes.find(([c, p]) => c.startsWith(w) && x.test(p.code))?.[1]; };
+  let p = find(spelled); if (!p && cut && cut < spelled.length && (p = find(spelled.slice(cut)))) { spelled = spelled.slice(cut); cut = 0; }
+  for (let n = cut + 1; !p && n < spelled.length; n++) if (p = whole(spelled.slice(n))) { spelled = spelled.slice(n); cut = 0; } /* after a wrong letter */
+  if (!p) return; if (whole(spelled)) cut = spelled.length;
+  const line = () => $$('#stTable tr.line').find(x => x.dataset.n === p.id); if (!line()) { if (!has($('stSearch').value, p.code, p.name)) $('stSearch').value = ''; /* the search box was hiding it */ limits.stock = Infinity; draw.inventory(); }
+  const tr = line(), box = tr.closest('.scroll'); mark('stTable', true, tr); box.scrollTop = tr.offsetTop - (box.clientHeight - tr.offsetHeight) / 2; tr.scrollIntoView({ block: 'nearest' }); /* in the middle of the list */
 });
 /* Up and Down move the marked line, Enter opens it. It also works from the search box of the stock report */
 document.addEventListener('keydown', e => {
