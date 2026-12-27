@@ -212,4 +212,14 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 /* SUBMIT ORDER is a normal button in the right corner on a computer; on a phone it stays wide for the thumb */
 @media(min-width:601px){:root:not(.phone) #oSubmit{display:block;width:auto;min-width:150px;min-height:42px;padding:0 22px;margin-left:auto;font-size:13.5px}}
 /* the list of the order is the wide side: each product is one line there */
-@media(min-width:1080px){.two .cart li{grid-template-columns:minmax(0,1fr) auto auto;gap:6px 18px;align-items:center}.two .cartnums{grid-column:auto;order:1;grid-template-columns:84px 130px 100px;gap:14px}.two .cartnums b{text-align:right}.two .cart li .btn{order:2}}
+@media(min-width:1080px){:root:not(.side) .two .cart li{grid-template-columns:minmax(0,1fr) auto auto;gap:6px 18px;align-items:center}:root:not(.side) .two .cartnums{grid-column:auto;order:1;grid-template-columns:84px 130px 100px;gap:14px}:root:not(.side) .two .cartnums b{text-align:right}:root:not(.side) .two .cart li .btn{order:2}}@media(min-width:1360px){.side .two .cart li{grid-template-columns:minmax(0,1fr) auto auto;gap:6px 18px;align-items:center}.side .two .cartnums{grid-column:auto;order:1;grid-template-columns:84px 130px 100px;gap:14px}.side .two .cartnums b{text-align:right}.side .two .cart li .btn{order:2}}
+/* on a computer: the lines of the chosen name in a column at the left, the page at its right */
+.side .menu{left:14px;top:100%;width:var(--menu,226px);min-width:0;max-width:none;height:calc(100vh - var(--head,0px) - 14px);padding:0 0 8px;border:1.5px solid var(--line);border-radius:12px;box-shadow:0 1px 3px #004d4d0f;animation:none;overscroll-behavior:contain}
+.side .freeze .tabs{padding-left:0}.side main{margin-left:calc(var(--menu,226px) + 14px)}
+.side .menu button{--row:clamp(28px,(100vh - var(--head,0px) - 28px)/15,42px);min-height:var(--row);padding:0 12px 0 22px;border-radius:0;border-bottom:1px solid #e6f6f3}.side .menu b{flex:1;font-size:14px;font-weight:500;white-space:nowrap}
+.side .mega button[data-fold]{min-height:var(--row);padding:0 12px;background:#e0f6f1;border-bottom-color:#cfeee8;pointer-events:none}.side .mega button[data-fold] b{font-size:13.5px;font-weight:700}.side .mega button[data-fold]::after{display:none}
+.side .menu button[aria-current=true]{background:var(--teal);border-bottom-color:var(--teal)}.side .menu button[aria-current=true] :is(b,kbd){color:#fff}.side .menu button::after{display:none}
+.side .menu button:focus-visible{box-shadow:inset 0 0 0 2px var(--teal)}.side .menu button[aria-current=true]:focus-visible{box-shadow:inset 0 0 0 2px var(--teal),inset 0 0 0 3.5px #fff}
+/* the column takes room, so the long tables get narrow a little earlier */
+@media(max-width:1860px){.side #dlTable[data-kind=pending] :is(th,td):nth-child(7){display:none}}
+@media(max-width:1180px){.side .menu kbd{display:none}.side #hisTable :is(th,td){padding:9px 6px;font-size:13px}.side #hisTable .btn{padding:0 11px}.side #hisTable .q{padding:3px 8px}.side #hisTable .states{flex-direction:column;align-items:center}}

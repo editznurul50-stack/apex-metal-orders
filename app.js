@@ -404,7 +404,7 @@ const NAME = document.title;
 const nowOn = () => $$('.mega button').find(({ dataset: d }) => tab === 'order' ? d.ord === ord : tab === 'delivery' ? d.dl === dl : tab === 'report' ? d.rv === repView : tab === 'master' ? d.mas === mas : tab !== 'inventory' ? d.tab === tab : inv === 'requisition' ? d.rq === rqView : d.inv === inv);
 function render() {
   if (!user) return;
-  document.documentElement.classList.toggle('blank', !tab); $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + tab); const b = nowOn(); $$('.menu button').forEach(x => x.setAttribute('aria-current', x === b));
+  document.documentElement.classList.toggle('blank', !tab); $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + tab); const b = nowOn(); $$('.menu button').forEach(x => x.setAttribute('aria-current', x === b || tab === 'backup' && x.dataset.tab === tab)); sideMenu();
   const m = b?.closest('.menu'); $$('#tabs button').forEach(x => x.setAttribute('aria-current', m ? 'menu-' + x.dataset.menu === m.id : x.dataset.tab === tab)); $('where').textContent = m ? [m.getAttribute('aria-label'), b.closest('.grp').getAttribute('aria-label'), b.querySelector('b').textContent].join('  \u203a  ') : ''; $('where').hidden = !m;
   document.title = (b ? b.querySelector('b').textContent + ' | ' : tab === 'backup' ? 'Backup | ' : '') + NAME; /* tells the tabs apart */
   $('loadStatus').textContent = `${num(DB.products.size)} Products, ${num(DB.parties.size)} Parties, ${num(view().bills.size)} Orders`;
@@ -744,17 +744,34 @@ const showDl = v => { dl = v; if (v !== 'entry' && dlOf !== v) { dlOf = v; empty
 const showOrd = v => { ord = v; if (v !== 'entry' && ordOf !== v) { ordOf = v; empty('oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'); $('oeDate').value = 'all'; $('oeSort').value = 'new'; delete limits.orders; } };
 const showInv = v => { inv = v; if ((v === 'receives' || v === 'editReceive') && fgOf !== v) { fgOf = v; empty('fgFrom', 'fgTo', 'fgSearch'); delete limits.receive; } };
 const go = f => {
-  const was = { ...here(), y: scrollY, line: at[inv === 'stock' ? 'stTable' : 'rqTable'], limits: { ...limits }, boxes: $$('main [data-f]').filter(x => shows(x) && !DAILY.includes(x.id)).map(x => [x.id, x.value]), lists: $$('main .scroll').filter(shows).map(x => x.scrollTop) }; clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); f(); const now = here().page;
+  const was = { ...here(), y: scrollY, line: at[inv === 'stock' ? 'stTable' : 'rqTable'], limits: { ...limits }, boxes: $$('main [data-f]').filter(x => shows(x) && !DAILY.includes(x.id)).map(x => [x.id, x.value]), lists: $$('main .scroll').filter(shows).map(x => x.scrollTop) }; clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); sidePage = ''; f(); const now = here().page;
   if (now !== was.page) trail = firstPage() ? [...trail.filter(p => p.page !== was.page && p.page !== now), was] : byKey ? [...trail, was].slice(-50) : []; render(); scrollTo(0, 0); anew = true;
 };
 function goBack() {
-  if (!firstPage() && !trail.at(-1)?.tab) { if (!tab) return; const b = nowOn(); tab = ''; trail = []; render(); atTop(); scrollTo(0, 0); return menuAgain(b); }
+  if (!firstPage() && !trail.at(-1)?.tab) { if (!tab) { if (side()) sideName().focus(); return; } const b = nowOn(); tab = ''; trail = []; render(); atTop(); scrollTo(0, 0); return menuAgain(b); }
   const p = trail.pop() || (tab === firstPage() && (!tab || ord === 'entry') ? null : { tab: firstPage(), ord: 'entry', y: 0 }); if (!p) return; tab = p.tab;
   if (tab === 'order') showOrd(p.ord); if (tab === 'inventory') { showInv(p.inv); if (inv === 'requisition') { showRq(p.rqView); at.rqTable = p.line; } if (inv === 'stock') at.stTable = p.line; }
   if (tab === 'report') repView = p.repView; if (tab === 'master') showMas(p.mas); if (tab === 'delivery') showDl(p.dl);
   p.boxes?.forEach(([i, v]) => { $(i).value = v; }); if (p.limits) limits = p.limits;
   render(); atTop(); if (lined()) { mark(lined(), true); $(lined()).querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } if (p.lists) $$('main .scroll').filter(shows).forEach((x, i) => { x.scrollTop = p.lists[i] || 0; }); scrollTo(0, p.y);
 }
+/* On a computer the lines of the chosen name stand in a column at the left of the page. They are all there, and they stay there: what is pressed opens at their right side.
+   The column changes with a press on SALES, INVENTORY or BACKUP, with Left and Right, and with the page. A small window and a phone have no room for it: there the lists drop down as below */
+const wide = matchMedia('(min-width:1000px) and (min-height:501px)'), side = () => wide.matches && !document.documentElement.classList.contains('phone');
+let sideOf = 'sales', sidePage = ''; const nameOf = b => b.dataset.menu || b.dataset.tab, sideName = () => $$('#tabs button').find(b => nameOf(b) === sideOf);
+function sideMenu(name) {
+  const on = side(), was = document.documentElement.classList.contains('side'), page = here().page; if (!on && !was) return;
+  if (name) sideOf = name; else if (page !== sidePage) { const m = nowOn()?.closest('.menu').id.slice(5) || tab; if (m) sideOf = m; } sidePage = page;
+  if (on !== was) { closeMenu(); $$('.menu').forEach(m => { m.style.left = m.style.top = m.style.maxHeight = ''; }); document.documentElement.classList.toggle('side', on); if (on) fitMenus(); }
+  $$('#tabs button').forEach(b => { if (on || b.dataset.menu) b.setAttribute('aria-expanded', on && nameOf(b) === sideOf); else b.removeAttribute('aria-expanded'); });
+  $$('.menu').forEach(m => {
+    m.hidden = !on || m.id !== 'menu-' + sideOf; const l = $$('button:not([data-fold])', m), now = l.find(x => x.getAttribute('aria-current') === 'true') || l.find(x => x === document.activeElement) || l[0];
+    $$('[data-fold]', m).forEach(x => { x.tabIndex = on ? -1 : 0; x.setAttribute('aria-expanded', on); x.nextElementSibling.hidden = !on; }); l.forEach(x => { x.tabIndex = !on || x === now ? 0 : -1; }); /* Tab stops once in the column */
+    if (on && !m.hidden) m.scrollTop = Math.max(Math.min(m.scrollTop, now.offsetTop - 40), now.offsetTop + now.offsetHeight + 8 - m.clientHeight); /* on a low screen the column moves by itself */
+  });
+}
+const sideLine = () => $$('#menu-' + sideOf + ' button').find(x => x.tabIndex === 0);
+wide.addEventListener('change', () => sideMenu());
 /* the lists that drop down from the names in the menu */
 let menuOf = null, byHover = false, bySelf = false, hoverTimer = 0;
 /* one main name of a menu is open at a time */
@@ -763,7 +780,7 @@ function closeMenu(back) { if (!menuOf) return; $('menu-' + menuOf.dataset.menu)
 /* both menus are as wide as the longest line of the two, with its keys, and a little more */
 function fitMenus() {
   const w = $$('.mega').map(m => { const was = m.hidden; m.classList.add('size'); m.hidden = false; const x = m.getBoundingClientRect().width; m.hidden = was; m.classList.remove('size'); return x; });
-  $('head').style.setProperty('--menu', Math.ceil(Math.max(...w)) + 2 + 'px');
+  document.documentElement.style.setProperty('--menu', Math.ceil(Math.max(...w)) + 2 + 'px');
 }
 /* a menu always opens with only its manager names; the lines of one come with a press */
 function openMenu(name, b, first) {
@@ -774,38 +791,40 @@ function openMenu(name, b, first) {
 }
 /* on a computer the menu of the first page is open as soon as the app opens. The first press on its name keeps it, and Tab goes to the boxes of the page as before */
 function firstMenu() {
+  if (side()) { sideMenu('sales'); if (!document.querySelector('dialog[open]')) sideName().focus({ preventScroll: true }); document.fonts?.ready.then(fitMenus); return; }
   if (!matchMedia('(min-width:601px) and (hover:hover)').matches || document.documentElement.classList.contains('phone') || document.querySelector('dialog[open]')) return;
   const b = $('tabs').querySelector('[aria-current=true]') || $('tabs').querySelector('button'); b.focus({ preventScroll: true }); if (!b.dataset.menu) return;
   openMenu(b.dataset.menu, b); bySelf = true; document.fonts?.ready.then(() => { if (menuOf) fitMenus(); });
 }
 /* the menu of a page that was closed, with the manager that the page is in marked. BACKUP has no list, so its name is marked */
 function menuAgain(line) {
+  if (side()) { (line || sideLine()).focus({ preventScroll: true }); return sideMenu(); }
   if (!line) return $('tabs').querySelector('[data-tab]').focus({ preventScroll: true });
   const name = line.closest('.menu').id.slice(5); openMenu(name, $('tabs').querySelector(`[data-menu=${name}]`)); bySelf = true; line.closest('.grp').querySelector('button').focus();
 }
 /* a mouse that rests on the name opens the list too; leaving it closes the list only after a short wait */
 const later = (f, ms) => { clearTimeout(hoverTimer); hoverTimer = setTimeout(f, ms); };
 $$('[data-menu], .menu').forEach(x => {
-  x.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(hoverTimer); if (x.dataset.menu && menuOf !== x) later(() => { openMenu(x.dataset.menu, x); byHover = true; }, menuOf ? 120 : 220); });
+  x.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse' || side()) return; clearTimeout(hoverTimer); if (x.dataset.menu && menuOf !== x) later(() => { openMenu(x.dataset.menu, x); byHover = true; }, menuOf ? 120 : 220); });
   x.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(hoverTimer); if (byHover) later(closeMenu, 350); });
 });
 document.addEventListener('pointerdown', e => { if (menuOf && !e.target.closest('.menu') && e.target.closest('button') !== menuOf) closeMenu(); });
 /* The menus with the arrow keys: Left and Right always go over SALES, INVENTORY and BACKUP, from the page, from a menu and from its lines. Down goes into the open menu, Up and Down go over its lines.
    Enter opens a manager or a page, Esc goes one step back: first the lines of a manager close and the three names stay, then the menu closes. F10 comes to the menus from anywhere. A box with something in it, a date and a choice list keep Left and Right for themselves */
 function beside(b, by, into) {
-  const l = $$('#tabs button').filter(x => x.offsetParent), to = l[(l.indexOf(b) + by + l.length) % l.length]; clearTimeout(hoverTimer); closeMenu(); byHover = false; to.focus(); if (to.dataset.menu) openMenu(to.dataset.menu, to, into);
+  const l = $$('#tabs button').filter(x => x.offsetParent), to = l[(l.indexOf(b) + by + l.length) % l.length]; clearTimeout(hoverTimer); closeMenu(); byHover = false; to.focus(); if (side()) { sideMenu(nameOf(to)); if (into) sideLine().focus(); } else if (to.dataset.menu) openMenu(to.dataset.menu, to, into);
 }
 const ownSides = t => !!t.closest('select, [contenteditable]') || t.matches('input, textarea') && !/^(checkbox|radio|button|submit)$/.test(t.type) && (t.value !== '' || /^(date|time|month|range)$/.test(t.type) || t.validity.badInput);
 document.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !user) return;
-  const t = e.target, b = t.closest?.('#tabs button'), m = menuOf && t.closest?.('.menu'), by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], did = () => e.preventDefault(), at = () => menuOf || $('tabs').querySelector('[aria-current=true]') || $('tabs').querySelector('button');
+  const t = e.target, b = t.closest?.('#tabs button'), m = (menuOf || side()) && t.closest?.('.menu'), by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], did = () => e.preventDefault(), at = () => side() && sideName() || menuOf || $('tabs').querySelector('[aria-current=true]') || $('tabs').querySelector('button');
   if (e.key === 'Tab' && bySelf && tab) { closeMenu(); document.activeElement.blur(); been[''] = null; }
   else if (e.key === 'Escape' && menuOf) { did(); if (e.repeat) return; /* a long press does not close the menu that it just opened */ const x = $('menu-' + menuOf.dataset.menu).querySelector('[data-fold][aria-expanded=true]'); if (x) { byHover = false; setFold(x, false); x.focus(); } else closeMenu(true); }
   else if (document.querySelector('dialog[open]')) return;
   else if (e.key === 'F10') { did(); at().focus(); }
   else if (by && !ownSides(t)) { did(); beside(b || at(), by, !!m); }
-  else if (b && e.key === 'ArrowDown') { did(); if (!b.dataset.menu) b.click(); else if (menuOf === b) { byHover = false; $('menu-' + b.dataset.menu).querySelector('button').focus(); } else openMenu(b.dataset.menu, b, true); }
-  else if (m && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { did(); const l = $$('button', m).filter(x => x.offsetParent), i = l.indexOf(t); l[{ ArrowDown: (i + 1) % l.length, ArrowUp: (i - 1 + l.length) % l.length, Home: 0, End: l.length - 1 }[e.key]].focus(); }
+  else if (b && e.key === 'ArrowDown') { did(); if (side()) sideLine().focus(); else if (!b.dataset.menu) b.click(); else if (menuOf === b) { byHover = false; $('menu-' + b.dataset.menu).querySelector('button').focus(); } else openMenu(b.dataset.menu, b, true); }
+  else if (m && ['ArrowDown', 'ArrowUp', ...(side() && tab ? [] : ['Home', 'End'])].includes(e.key)) { did(); const l = $$('button', m).filter(x => x.offsetParent && !(side() && x.dataset.fold !== undefined)), i = l.indexOf(t); l[{ ArrowDown: (i + 1) % l.length, ArrowUp: (i - 1 + l.length) % l.length, Home: 0, End: l.length - 1 }[e.key]].focus(); }
 });
 /* ---------- keyboard shortcuts ----------
    The user chooses the keys. They are kept with the account, so they are the same on every computer.
@@ -866,7 +885,7 @@ addEventListener('keyup', e => {
 }, true);
 addEventListener('blur', () => { typed = ''; wrong = false; if (heard) { heard = ''; if (listening()) drawKeys(); } });
 $('dlg').addEventListener('close', () => { asking = heard = ''; });
-addEventListener('resize', () => closeMenu()); $('tabs').addEventListener('scroll', () => { if (menuOf) { const r = menuOf.getBoundingClientRect(), m = $('menu-' + menuOf.dataset.menu), h = $('head').getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; } }, { passive: true });
+addEventListener('resize', () => { closeMenu(); if (side()) fitMenus(); }); $('tabs').addEventListener('scroll', () => { if (menuOf) { const r = menuOf.getBoundingClientRect(), m = $('menu-' + menuOf.dataset.menu), h = $('head').getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left - h.left, h.width - m.offsetWidth - 8)) + 'px'; } }, { passive: true });
 /* a page of the menus opens in a new tab of the browser with Ctrl + click, Ctrl + Enter or the middle button of the mouse. The address of the new tab says which page (#inv=stock) */
 const PAGES = ['tab', 'ord', 'dl', 'rv', 'mas', 'inv', 'rq'], pageLine = e => { const b = e.target.closest?.('#head button'), k = b && PAGES.find(x => b.dataset[x]); return k && `#${k}=${b.dataset[k]}`; };
 const newTab = e => { const p = pageLine(e); if (p) { e.preventDefault(); open(location.pathname + location.search + p, '_blank', 'noopener'); } return !!p; };
@@ -877,7 +896,8 @@ document.addEventListener('click', e => {
   if ((e.ctrlKey || e.metaKey) && newTab(e)) return;
   const l = e.target.closest('tr.line'); if (l) mark(l.closest('#stTable, #rqTable, #winTable').id, !e.target.closest('button'), l);
   const b = e.target.closest('button, tr.tap'); if (!b) return; const d = b.dataset;
-  if (d.fold !== undefined) { byHover = false; setFold(b, b.getAttribute('aria-expanded') !== 'true'); return; }
+  if (side() && d.menu) { sideMenu(d.menu); if (!e.detail && document.activeElement === b) sideLine().focus(); return; } /* Enter goes into the column */
+  if (d.fold !== undefined) { if (side()) return; byHover = false; setFold(b, b.getAttribute('aria-expanded') !== 'true'); return; }
   if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && (byHover || bySelf)) byHover = bySelf = false; else openMenu(d.menu, b); return; }
   if (d.tab) go(() => tab = d.tab); else if (d.inv) { go(() => { tab = 'inventory'; showInv(d.inv); at.stTable = ''; }); if (inv === 'stock') mark('stTable', true); } else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
   else if (d.ord) go(() => { tab = 'order'; showOrd(d.ord); });
@@ -1060,8 +1080,8 @@ async function enter(u) {
     if (!firstPage()) { tab = ''; render(); } $('login').hidden = true; $('app').hidden = false; $('loadStatus').textContent = 'Loading...'; joined = false; showKeys(); const asked = askedPage(); if (asked) asked.click(); else firstMenu();
     const mine = ownCart(), lists = loadAll(); lists.catch(() => {}); const member = await run(sb.rpc('apex_is_member')); if (user?.id !== u.id) return;
     if (!member) { notice = 'This account may not use this system.'; refused = true; leave(); try { await sb.auth.signOut({ scope: 'local' }); } finally { setTimeout(() => { refused = false; }, 0); } return; }
-    await lists; await mine; if (user?.id !== u.id) return; bringCart(); showKeys(); if (menuOf) fitMenus(); nightly();
-    sb.auth.getUser().then(({ data }) => { if (user && data?.user?.id === user.id) { user = data.user; showKeys(); if (menuOf) fitMenus(); } }, () => {}); /* shortcuts changed on another computer */
+    await lists; await mine; if (user?.id !== u.id) return; bringCart(); showKeys(); if (menuOf || side()) fitMenus(); nightly();
+    sb.auth.getUser().then(({ data }) => { if (user && data?.user?.id === user.id) { user = data.user; showKeys(); if (menuOf || side()) fitMenus(); } }, () => {}); /* shortcuts changed on another computer */
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { arrived++; if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe(linked);
   } catch (e) { user = null; document.documentElement.classList.remove('opening'); $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }
