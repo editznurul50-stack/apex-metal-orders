@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://kkdvbwsoqkfrgbwdxeyg.supabase.co" crossorigin>
 <link rel="stylesheet" href="app.css?v=7281e450b3">
 <link rel="stylesheet" href="phone.css?v=1bdb4fcfeb">
-<meta name="files" content="3aa3d43474">
+<meta name="files" content="16140d0af8">
 <script src="config.js?v=043fe64b68"></script>
 <script src="start.js?v=260518ca73"></script>
 </head>
@@ -67,7 +67,7 @@
 <p id="where" class="where"></p>
 <section id="tab-order" hidden>
   <div id="ordEntry">
-  <div class="card bar"><b class="lbl">Order Date</b><input type="date" id="orderDate" class="in auto" aria-label="Order date"><button class="btn sm" data-act="today">TODAY</button><button class="btn sm dark" data-act="yesterday">YESTERDAY</button><span id="orderDateShow" class="tag"></span></div>
+  <div class="card bar"><b class="lbl">Order Date</b><input type="date" id="orderDate" class="in auto" aria-label="Order date"><span id="orderDateShow" class="tag"></span></div>
     <form class="card" id="fOrder">
       <h2>Create New Order</h2><div class="two"><div>
       <label>Marketer Name<span class="combo"><input id="oMarketer" class="in" placeholder="Type, then Arrow + Enter"></span></label>
@@ -88,7 +88,7 @@
   </div>
     <div class="card" id="ordList">
       <div class="head"><h2 id="oeTitle">Order List</h2><div class="row"><span id="oeCount" class="tag"></span><button class="btn xl" data-xls="orders">EXCEL</button><button class="btn pdf" data-pdf="orders">PDF</button></div></div>
-      <div class="filters"><input id="oeSearch" class="in grow" type="search" placeholder="Search Party / Product / Marketer" aria-label="Search orders" data-f="order"><select id="oeMarketer" class="in" aria-label="Marketer" data-f="order"></select><select id="oeDate" class="in" aria-label="Dates" data-f="order"><option value="all">All Dates</option><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="range">Date Range</option></select><select id="oeSort" class="in" aria-label="Sort" data-f="order"><option value="new">Newest First</option><option value="old">Oldest First</option><option value="party">Party A-Z</option><option value="qty">Qty High-Low</option><option value="value">Value High-Low</option></select><button class="btn sm dark" data-act="clearOe">CLEAR FILTER</button>
+      <div class="filters"><input id="oeSearch" class="in grow" type="search" placeholder="Search Party / Product / Marketer" aria-label="Search orders" data-f="order"><select id="oeMarketer" class="in" aria-label="Marketer" data-f="order"></select><select id="oeDate" class="in" aria-label="Dates" data-f="order"><option value="all">All Dates</option><option value="range">Date Range</option></select><select id="oeSort" class="in" aria-label="Sort" data-f="order"><option value="new">Newest First</option><option value="old">Oldest First</option><option value="party">Party A-Z</option><option value="qty">Qty High-Low</option><option value="value">Value High-Low</option></select><button class="btn sm dark" data-act="clearOe">CLEAR FILTER</button>
       <span id="oeRange" class="row" hidden><b class="lbl">From</b><input type="date" id="oeFrom" class="in auto" aria-label="From" data-f="order"><b class="lbl">To</b><input type="date" id="oeTo" class="in auto" aria-label="To" data-f="order"></span></div>
       <div id="oeTable"></div><div id="oeTotal" class="total"></div>
       <div id="oeSum"><h2 class="mt">Party Wise Summary</h2><div id="oeParty"></div></div>
@@ -170,6 +170,6 @@
 <script src="oldapp.js?v=582011c7ab"></script>
 <script src="master.js?v=0868b72ae8"></script>
 <script src="phone.js?v=d7bff5c534"></script>
-<script src="app.js?v=b1a3fea556"></script>
+<script src="app.js?v=7c797611d9"></script>
 </body>
 </html>
