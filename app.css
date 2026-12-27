@@ -85,9 +85,7 @@ select.in option::checkmark{color:inherit}
 }
 @media(max-width:600px){.filters select.in,#oeDate.in,#rqMode.in{width:auto}}
 /* the lists that drop down from the main menu */
-.tabs button[data-menu]{display:inline-flex;align-items:center;gap:9px;padding-right:16px}
-.tabs button[data-menu]::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
-.tabs button[aria-expanded=true]{border-color:var(--teal);box-shadow:0 0 0 3px #00808029}.tabs button[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+.tabs button[aria-expanded=true]{border-color:var(--teal)}
 .menu{position:absolute;z-index:70;width:max-content;min-width:270px;max-width:calc(100% - 16px);overflow:auto;padding:8px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 6px #004d4d1f,0 22px 48px #004d4d38;animation:drop .16s cubic-bezier(.2,.7,.3,1)}
 @keyframes drop{from{opacity:0;transform:translateY(-8px)}}
 .menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 34px 8px 10px;border:0;border-radius:11px;background:none;color:var(--ink);text-align:left;cursor:pointer;outline:none;position:relative;transition:background .12s}
@@ -95,7 +93,6 @@ select.in option::checkmark{color:inherit}
 .menu button:is(:hover,:focus-visible){background:var(--tint2)}.menu button:focus-visible{box-shadow:inset 0 0 0 2px var(--teal)}
 .menu button[aria-current=true]{background:var(--tint)}.menu button[aria-current=true] b{color:var(--teal);font-weight:700}
 .menu button[aria-current=true]::after{content:"";position:absolute;right:15px;top:50%;width:6px;height:11px;margin-top:-8px;border:solid var(--teal);border-width:0 2.500px 2.500px 0;transform:rotate(45deg)}
-@media(min-width:601px) and (max-width:1120px){.tabs{gap:6px}.tabs button{padding:0 14px}.tabs button[data-menu]{gap:7px;padding-right:12px}}
 /* product report */
 .pmbar .combo{flex:1 1 260px}#pmOwn{flex:1 1 100%}.pmbar select:disabled{opacity:.5;cursor:default}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
@@ -190,11 +187,12 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 @media(max-width:800px){#winTable[data-kind=bill] .under{display:block}#winTable[data-kind=bill] :is(th,td):is(:nth-child(3),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)){display:none}}
 @media(max-width:380px){#winTable[data-kind=bill] :is(th,td){padding-left:3px;padding-right:3px;font-size:12px}#winTable[data-kind=bill] .q{padding:3px 6px;font-size:12px}}
 @media(min-width:381px) and (max-width:600px){#winTable:is([data-kind=bill],[data-kind=slip]) :is(th,td):first-child,#winTable[data-kind=stock] :is(th,td):nth-child(2){padding-left:10px}}
-/* the three main menus */
+/* the three main menus: one bar, with only a line between the names */
 /* on a computer the selected colour goes with you: it is on the open menu, or on the name that the arrow keys reached. After closing it is on the menu of the page again */
 :root:not(.phone) .tabs.main:has([aria-expanded=true],:focus-visible) button[aria-current=true]{background:#fff;border-color:var(--edge);color:#0f766e}
 :root:not(.phone) .tabs.main button[aria-expanded=true],:root:not(.phone) .tabs.main:not(:has([aria-expanded=true])) button:focus-visible{background:var(--teal)!important;border-color:var(--teal)!important;color:#fff!important}
-.tabs.main{gap:10px}.tabs.main button:focus-visible{outline:3px solid var(--deep);outline-offset:1px}.tabs.main button{min-height:48px;padding:0 28px;font-size:15px;letter-spacing:.3px;border-radius:14px}.tabs.main button[data-menu]{gap:12px;padding-right:22px}
+.tabs.main{gap:0}.tabs.main button:focus-visible{outline:3px solid var(--deep);outline-offset:1px}:root:not(.phone) .tabs.main button:focus-visible{outline-color:transparent}.tabs.main button{min-height:48px;padding:0 34px;font-size:15px;letter-spacing:.3px;border-radius:0}
+.tabs.main button:first-child{border-radius:12px 0 0 12px}.tabs.main button:last-child{border-radius:0 12px 12px 0}.tabs.main button+button{border-left-width:0}
 .blank body,.blank .freeze{background:#fff}
 .where{margin:2px 4px 10px;font-size:13px;font-weight:500;color:var(--mute);white-space:pre-wrap}
 /* the main names one under another, joined like the rows of a sheet. Pressing one opens its lines right under it */
@@ -206,7 +204,7 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 .mega button[data-fold][aria-expanded=true]{background:#c8ede6;border-bottom-color:#a9dfd5}.mega button[data-fold][aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
 .mega .grp:last-child>button[aria-expanded=false],.mega .grp:last-child .sub button:last-child{border-bottom:0}
 @media(max-width:600px){.menu.mega{width:calc(100% - 16px)}}
-@media(max-width:600px){.tabs.main{gap:8px}.tabs.main button,.tabs.main button[data-menu]{flex:1 1 auto;justify-content:center;padding:0 10px;font-size:13.5px;gap:8px}}
+@media(max-width:600px){.tabs.main button{flex:1 1 auto;padding:0 10px;font-size:13.5px}}
 /* the entry pages: only the form, in two columns where there is room */
 #fDelivery{max-width:900px;margin-left:auto;margin-right:auto}
 @media(min-width:860px){.two{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);gap:0 28px;align-items:start}.two .cart{margin-top:22px;padding:14px 18px;border:1.5px solid var(--line);border-radius:14px;background:var(--tint)}.boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}.boxes .info{align-self:end;margin-bottom:0}}
