@@ -384,7 +384,8 @@ const draw = {
     const v = view(), w = masters[mas], rows = masterRows(), all = v[mas].length;
     $('maTitle').textContent = w.page; $('maAdd').textContent = '+ ADD ' + w.one.toUpperCase(); $('maSearch').placeholder = w.hint; $('maSearch').setAttribute('aria-label', w.hint);
     $('maCount').textContent = !loaded ? '' : rows.length === all ? `Total: ${num(all)}` : `${num(rows.length)} of ${num(all)}`;
-    $('maTable').dataset.kind = mas; $('maTable').innerHTML = table('master', [...w.cols(v), ['Action', 'c', r => `<div class="row">${btn('EDIT', 'editMaster', mas + ':' + r.id)}${btn('DELETE', 'delMaster', mas + ':' + r.id, 'red')}</div>`]], rows, all ? 'Nothing matches your search.' : loaded ? 'Nothing here yet.' : 'Loading your data...');
+    const held = $('maTable').contains(document.activeElement); $('maTable').dataset.kind = mas; $('maTable').innerHTML = table('master', [...w.cols(v), ['Action', 'c', r => `<div class="row">${btn('EDIT', 'editMaster', mas + ':' + r.id)}${btn('DELETE', 'delMaster', mas + ':' + r.id, 'red')}</div>`]], rows, all ? 'Nothing matches your search.' : loaded ? 'Nothing here yet.' : 'Loading your data...', () => null);
+    const marked = at.maTable && $$('tr.line', $('maTable')).find(x => x.dataset.n === at.maTable); if (marked) mark('maTable', held, marked); /* no line is marked before one was clicked or typed */
   },
   async backup() {
     $('autoDl').checked = autoDl();
@@ -737,7 +738,7 @@ async function output(kind, name, b) {
 let trail = [], byKey = false;
 const here = () => ({ page: [tab, ...({ inventory: inv === 'requisition' ? [inv, rqView] : [inv], report: [repView], master: [mas], delivery: [dl], order: [ord] }[tab] || [])].join(), tab, ord, inv, repView, rqView, mas, dl });
 const showRq = v => { rqModes[rqView] = $('rqMode').value; rqView = v; $('rqMode').value = rqModes[v]; };
-const showMas = v => { if (mas !== v) { mas = v; $('maSearch').value = ''; delete limits.master; } };
+const showMas = v => { if (mas !== v) { mas = v; at.maTable = ''; $('maSearch').value = ''; delete limits.master; } };
 /* a list and its edit page use the same search boxes: they are emptied when the other one opens */
 let ordOf = 'list', dlOf = 'pending', fgOf = 'receives';
 const empty = (...l) => l.forEach(i => $(i).value = '');
@@ -907,7 +908,7 @@ document.addEventListener('click', e => {
   if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && (byHover || bySelf)) byHover = bySelf = false; else openMenu(d.menu, b); return; }
   if (d.tab) go(() => tab = d.tab); else if (d.inv) { go(() => { tab = 'inventory'; showInv(d.inv); at.stTable = ''; }); if (inv === 'stock') mark('stTable', true); } else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
   else if (d.ord) go(() => { tab = 'order'; showOrd(d.ord); });
-  else if (d.mas) go(() => { tab = 'master'; showMas(d.mas); });
+  else if (d.mas) go(() => { tab = 'master'; showMas(d.mas); at.maTable = ''; });
   else if (d.dl) go(() => { tab = 'delivery'; showDl(d.dl); });
   else if (d.rq) go(() => { tab = 'inventory'; inv = 'requisition'; showRq(d.rq); at.rqTable = ''; }), mark('rqTable', true);
   else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
@@ -987,9 +988,11 @@ document.addEventListener('keydown', e => {
 });
 /* In the stock report and in the two requisition reports a code that is typed, without going to any box, marks the line of that product at once. Nothing else shows on the screen. Spaces and signs do not count: 101a finds 101 A.
    Codes may follow each other without a pause: a letter that no longer fits after a whole model number starts the next code (102205 is 102, then 205). cut is where that number ended.
-   The lines of Party Wise Requisition are parties, so there the name of a party or a marketer is typed, and a code in the window of a party */
+   The lines of Party Wise Requisition are parties, so there the name of a party or a marketer is typed, and a code in the window of a party.
+   Edit Product, Edit Customer and Edit Marketer work in the same way: a code, or the first letters of the name */
 let spelled = '', spelledAt = 0, cut = 0; const bare = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const lined = () => ({ stock: 'stTable', requisition: 'rqTable' })[tab === 'inventory' && !menuOf && !$('app').hidden && inv];
+const typedIn = () => lined() || (tab === 'master' && !menuOf && !$('app').hidden && 'maTable');
 /* the product of what was typed. What was typed before it is dropped */
 function codeTyped() {
   const codes = view().products.map(p => [bare(p.code), p]), find = w => (codes.find(([c]) => c === w) || codes.find(([c]) => c.startsWith(w)))?.[1];
@@ -1008,26 +1011,27 @@ document.addEventListener('pointerdown', () => { spelled = ''; });
 document.addEventListener('keydown', e => {
   if (e.key === 'Shift') return;
   const t = e.target, key = /^[ -~]$/.test(e.key) ? e.key : e.key.length === 1 ? e.code.replace(/^(Key|Digit|Numpad)(?=.$)/, '') : '', back = e.key === 'Backspace'; /* a Bangla keyboard gives the same letters */
-  const d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && win?.kind === 'requisition' && 'winTable' : lined();
+  const d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && win?.kind === 'requisition' && 'winTable' : typedIn();
   if (e.timeStamp - spelledAt > 1500) spelled = '';
   if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !user || !id || t.closest('input, textarea, select:not(#rqMode), option') || !(key.length === 1 || back) || !spelled && !bare(key)) { spelled = ''; return; }
   e.preventDefault(); spelledAt = e.timeStamp; if (!back && !bare(key)) return; if (!spelled) cut = 0; spelled = back ? spelled.slice(0, -1) : spelled + bare(key); cut = Math.min(cut, spelled.length); if (!spelled) return;
-  const party = id === 'rqTable' && rqView === 'party', rows = party ? rowsOf.partyRequisition('') : id === 'rqTable' ? rowsOf.requisition('') : id === 'winTable' ? requisitionOf(win.key)?.rows || [] : null;
+  const names = id === 'maTable' && mas !== 'products', party = names || id === 'rqTable' && rqView === 'party', rows = names ? view()[mas].map(r => ({ id: r.id, party: r.name, marketer: '' })) : party ? rowsOf.partyRequisition('') : id === 'rqTable' ? rowsOf.requisition('') : id === 'winTable' ? requisitionOf(win.key)?.rows || [] : null;
   let p = party ? partyTyped(rows) : codeTyped(); if (!p) return;
   if (rows && !rows.some(r => r.id === p.id)) p = rows.find(r => bare(r.code).startsWith(spelled)); if (!p) return; /* a product without a requisition is not in every list */
   const line = () => $$('tr.line', $(id)).find(x => x.dataset.n === p.id);
+  if (id === 'maTable' && !line()) { const place = () => masterRows().findIndex(r => r.id === p.id); if (place() < 0) $('maSearch').value = ''; limits.master = Math.max(limits.master || first('master'), place() + 60); draw.master(); } /* only as many lines as are needed */
   for (let m; !line() && (m = $$('.more', $(id))).length;) { m.forEach(x => { limits[x.dataset.id] = Infinity; }); if (d) drawWin(); else draw.inventory(); }
-  if (!line() && !d) { $(id === 'stTable' ? 'stSearch' : 'rqSearch').value = ''; limits.stock = limits.requisition = limits.rqParty = Infinity; draw.inventory(); } /* the search box was hiding it */
+  if (!line() && !d && id !== 'maTable') { $(id === 'stTable' ? 'stSearch' : 'rqSearch').value = ''; limits.stock = limits.requisition = limits.rqParty = Infinity; draw.inventory(); } /* the search box was hiding it */
   const tr = line(); if (!tr) return; const box = tr.closest('.scroll'); mark(id, true, tr); box.scrollTop = tr.offsetTop - (box.clientHeight - tr.offsetHeight) / 2; tr.scrollIntoView({ block: party ? 'center' : 'nearest' }); /* in the middle of the list */
 });
 /* Up and Down move the marked line, Enter opens it. It also works from the search box of these reports. In the other lists a line is marked by a click, and from then on Up and Down move it */
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
-  const t = e.target, enter = e.key === 'Enter', d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && 'winTable' : lined() || !enter && !menuOf && user && $$(LISTS).find(x => shows(x) && x.querySelector('tr.on'))?.id, search = t.matches('#stSearch, #rqSearch'); if (!id) return;
+  const t = e.target, enter = e.key === 'Enter', d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && 'winTable' : typedIn() || !enter && !menuOf && user && $$(LISTS).find(x => shows(x) && x.querySelector('tr.on'))?.id, search = t.matches('#stSearch, #rqSearch'); if (!id) return;
   if (t.closest('[data-menu], .menu') || (enter && t.closest('button')) || (t.closest('input, select, textarea') && !search)) return;
   if (search) { clearTimeout(pending); draw.inventory(); } /* what was just typed counts at once */
   let l = $$('tbody tr', $(id)), i = l.findIndex(x => x.classList.contains('on')); if (i < 0) return; e.preventDefault();
-  if (enter) { if (!e.repeat) { l[i].focus({ preventScroll: true }); getSelection().removeAllRanges(); (l[i].querySelector('[data-act=viewRq]') || l[i]).click(); } return; }
+  if (enter) { if (!e.repeat) { l[i].focus({ preventScroll: true }); getSelection().removeAllRanges(); (l[i].querySelector('[data-act=viewRq], [data-act=editMaster]') || l[i]).click(); } return; }
   if (e.key === 'ArrowDown' && i === l.length - 1) { $(id).querySelector('.more')?.click(); l = $$('tbody tr', $(id)); }
   const to = l[e.key === 'ArrowDown' ? Math.min(i + 1, l.length - 1) : Math.max(i - 1, 0)]; mark(id, true, to); to.scrollIntoView({ block: 'nearest' });
 });
