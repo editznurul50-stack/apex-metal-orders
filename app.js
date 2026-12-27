@@ -926,7 +926,7 @@ document.addEventListener('submit', e => {
   else save(f, async () => { const m = await forms[f.id](e.submitter?.value); if (m) home(); return m; }, e.submitter);
 });
 document.addEventListener('input', e => { const f = e.target.dataset.f; if (f) { clearTimeout(pending); pending = setTimeout(() => draw[f](), 0); } });
-['oQty', 'oPrice', 'oDisc'].forEach(i => $(i).addEventListener('input', orderInfo)); $('dProduct').addEventListener('change', () => { deliveryInfo(); if ($('dProduct').value) $('dQty').focus(); }); $('orderDate').addEventListener('change', () => { render(); keepCart(); });
+['oQty', 'oPrice', 'oDisc'].forEach(i => $(i).addEventListener('input', orderInfo)); $('dProduct').addEventListener('change', () => { deliveryInfo(); if ($('dProduct').value) $('dQty').focus(); }); $('orderDate').addEventListener('change', () => { render(); keepCart(); }); $('orderDate').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('oMarketer').focus(); } }); /* Enter in the date goes on to the next box, it adds nothing */
 /* a quantity typed in the list counts at once, without drawing the list again under the fingers */
 $('oCart').addEventListener('input', e => { const x = cart.find(x => x.key === e.target.dataset.cart); if (!x) return; x.qty = Number(e.target.value) || 0; $$('[data-value]', $('oCart')).find(b => b.dataset.value === x.key).textContent = money(lineValue(x)); $('oCartTotal').innerHTML = cartTotal(); cartHtml = cartList(); keepCart(); });
 $('oCart').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.cart) { e.preventDefault(); $('oProduct').focus(); } });

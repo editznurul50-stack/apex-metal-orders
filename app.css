@@ -26,7 +26,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .tabs button{flex:none;border:1.5px solid var(--edge);background:#fff;color:#0f766e;border-radius:99px;min-height:44px;padding:0 20px;font-size:13px;font-weight:700;cursor:pointer}
 .tabs button[aria-current=true]{background:var(--teal);border-color:var(--teal);color:#fff}
 .card{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:18px;margin-top:14px;box-shadow:0 1px 3px #004d4d0f}
-.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 18px}.lbl{font-size:13px;font-weight:700;color:#0f766e}
+.daterow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between}.daterow .tag{padding:3px 11px;font-size:12px}.lbl{font-size:13px;font-weight:700;color:#0f766e}
 .split{display:grid;gap:0 14px;grid-template-columns:minmax(0,1fr);align-items:start}
 .head{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
 .g2,.g3,.recv{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
