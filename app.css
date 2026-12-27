@@ -203,6 +203,10 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 #fDelivery{max-width:900px;margin-left:auto;margin-right:auto}
 @media(min-width:860px){.two{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);gap:0 28px;align-items:start}.two .cart{margin-top:22px;padding:14px 18px;border:1.5px solid var(--line);border-radius:14px;background:var(--tint)}.boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}.boxes .info{align-self:end;margin-bottom:0}}
 .two .btn.wide{margin-top:14px}
+/* CONFIRM of a delivery is a small button right after the Qty box on a computer, and the details of the product get a line of their own above them; on a phone it stays wide for the thumb */
+.boxes .info,#dConfirm{grid-column:1/-1}#dConfirm{margin-top:14px}
+@media(min-width:601px){:root:not(.phone) #dConfirm{grid-column:auto;justify-self:start;align-self:end;width:auto;min-width:130px;min-height:46px;margin-top:12px;padding:0 24px;font-size:13.5px}}
+@media(min-width:601px) and (max-width:859px){:root:not(.phone) .boxes{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px}:root:not(.phone) .boxes>*{grid-column:1/-1}:root:not(.phone) .boxes>label:has(#dQty){grid-column:1}:root:not(.phone) #dConfirm{grid-column:2}}
 /* SUBMIT ORDER is a normal button in the right corner on a computer; on a phone it stays wide for the thumb */
 @media(min-width:601px){:root:not(.phone) #oSubmit{display:block;width:auto;min-width:150px;min-height:42px;padding:0 22px;margin-left:auto;font-size:13.5px}}
 /* the list of the order is the wide side: each product is one line there */
