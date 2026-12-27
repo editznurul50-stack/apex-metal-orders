@@ -21,7 +21,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.xl,.btn.pdf{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 18px 0 14px}.btn.xl::before,.btn.pdf::before{content:"";flex:none;width:24px;height:24px;background:url(vendor/excel.svg) center/contain no-repeat}.btn.pdf::before{background-image:url(vendor/pdf.svg)}
 .btn.seg{flex:1 1 220px;border-radius:12px;background:#fff;color:#0f766e;border-color:var(--edge)}.btn.seg[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
 .linkbtn{border:0;background:none;color:#0f766e;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px;padding:0}
-:focus-visible{outline:3px solid #14b8a6;outline-offset:2px}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}.top :focus-visible{outline-color:#fff}
 .tabs{display:flex;gap:8px;overflow-x:auto;padding:14px 3px 8px}
 .tabs button{flex:none;border:1.5px solid var(--edge);background:#fff;color:#0f766e;border-radius:99px;min-height:44px;padding:0 20px;font-size:13px;font-weight:700;cursor:pointer}
 .tabs button[aria-current=true]{background:var(--teal);border-color:var(--teal);color:#fff}
@@ -41,7 +41,7 @@ form>.btn.wide{margin-top:14px}.err{color:var(--red);font-weight:600;font-size:1
 .scroll{overflow:auto;max-height:70vh;border:1.5px solid var(--line);border-radius:12px}
 table{width:100%;border-collapse:collapse;font-size:14.5px}
 th{position:sticky;top:0;background:var(--teal);color:#fff;font-size:13px;font-weight:700;text-align:left;padding:11px 12px;white-space:nowrap;z-index:1}
-td{padding:9px 12px;border-top:1px solid #e3f3f0;font-weight:500}tbody tr:hover td{background:#f5fdfb}
+td{padding:9px 12px;border-top:1px solid #e3f3f0;font-weight:500}
 .c{text-align:center}.r{text-align:right}td.c,td.r{font-variant-numeric:tabular-nums}td.nw{white-space:nowrap}td .row{flex-wrap:nowrap;justify-content:center}
 .code{color:#0b7272;font-weight:700}.q{display:inline-block;border-radius:99px;padding:3px 12px;font-weight:700;font-size:14px;white-space:nowrap}
 .q.p{background:var(--redbg);color:var(--red)}.q.t{background:var(--teal);color:#fff}.q.l{background:var(--tint2);color:#0f5f59}.q.g{background:var(--green);color:#fff}.q.a{background:var(--amberbg);color:var(--amber)}
@@ -88,7 +88,7 @@ select.in option::checkmark{color:inherit}
 .menu{position:absolute;z-index:70;width:max-content;min-width:270px;max-width:calc(100% - 16px);overflow:auto;padding:8px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 6px #004d4d1f,0 22px 48px #004d4d38}
 .menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 34px 8px 10px;border:0;border-radius:11px;background:none;color:var(--ink);text-align:left;cursor:pointer;outline:none;position:relative}
 .menu b{display:block;font-size:14.5px;font-weight:600;line-height:1.3}.menu small{display:block;font-size:12.5px;font-weight:400;line-height:1.35;color:var(--mute)}
-.menu button:is(:hover,:focus-visible){background:var(--tint2)}.menu button:focus-visible{box-shadow:inset 0 0 0 2px var(--teal)}
+.menu button:focus-visible{box-shadow:inset 0 0 0 2px var(--teal)}
 .menu button[aria-current=true]{background:var(--tint)}.menu button[aria-current=true] b{color:var(--teal);font-weight:700}
 .menu button[aria-current=true]::after{content:"";position:absolute;right:15px;top:50%;width:6px;height:11px;margin-top:-8px;border:solid var(--teal);border-width:0 2.500px 2.500px 0;transform:rotate(45deg)}
 /* product report */
@@ -169,13 +169,13 @@ dialog.win[open]{display:flex;flex-direction:column}.win>*{flex:none}#winTable{f
 @media(max-width:900px){#rqTable .seller td .row{flex-direction:column;align-items:stretch}}@media(min-width:601px) and (max-width:900px){#rqTable .seller th:last-child{width:112px}#rqTable .seller :is(th,td){padding-left:6px;padding-right:6px}#rqTable .seller :is(th,td):first-child{padding-left:14px}}
 @media(max-width:600px){#rqTable .seller :is(th,td):is(:nth-child(3),:nth-child(4)){display:none}}
 /* stock report: a line opens the whole life of its product */
-tr.tap{cursor:pointer}tr.tap:hover td{background:var(--tint2)}tbody tr:focus{outline:none}:is(#stTable,#rqTable,#winTable) .scroll{scroll-padding-top:44px}.what{display:block;font-size:13px;line-height:1.45;color:var(--mute);font-weight:500;overflow-wrap:anywhere}
+tr.tap{cursor:pointer}tbody tr:focus{outline:none}:is(#stTable,#rqTable,#winTable) .scroll{scroll-padding-top:44px}.what{display:block;font-size:13px;line-height:1.45;color:var(--mute);font-weight:500;overflow-wrap:anywhere}
 @media(max-width:600px){#winTable[data-kind=stock] :is(th,td){display:table-cell}#winTable[data-kind=stock] :is(th,td):first-child{display:none}#winTable[data-kind=stock] .under{margin:0}}
 @media(max-width:380px){#winTable[data-kind=stock] :is(th,td){padding-left:3px;padding-right:3px}}@media(max-width:340px){#winTable[data-kind=stock] :is(th,td){padding-left:2px;padding-right:2px;font-size:11.5px}#winTable[data-kind=stock] .q{padding:3px 6px;font-size:12px}}
 /* the orders of one product: on a phone the marketer, the date and the quantities stand under the party */
 @media(max-width:600px){#winTable[data-kind=needs] :is(th,td){display:table-cell}#winTable[data-kind=needs] :is(th,td):is(:nth-child(1),:nth-child(3),:nth-child(4),:nth-child(5)){display:none}#winTable[data-kind=needs] :is(th,td):nth-child(2){padding-left:10px}#winTable[data-kind=needs] tr.on td:nth-child(2){box-shadow:inset 4px 0 0 var(--teal)}}
 /* the marked line: thicker letters without moving the columns */
-tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.55px}tr.on td:first-child{box-shadow:inset 5px 0 0 var(--teal)}
+tbody tr.on td{-webkit-text-stroke:.55px}tr.on td:first-child{box-shadow:inset 5px 0 0 var(--teal)}
 .goto{color:var(--teal);font-weight:600;text-decoration:underline;text-underline-offset:2px}.tip{align-self:center;font-size:13px;color:var(--mute);font-weight:500}
 @media(max-width:600px){#winTable[data-kind=stock] tr.on td:nth-child(2){box-shadow:inset 4px 0 0 var(--teal)}#winTable:is([data-kind=bill],[data-kind=slip]) :is(th,td){display:table-cell}}
 @media(max-width:800px){#winTable[data-kind=bill] .under{display:block}#winTable[data-kind=bill] :is(th,td):is(:nth-child(3),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8)){display:none}}
@@ -194,7 +194,6 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 .mega button{min-height:44px;padding:0 12px 0 22px;border-radius:0;border-bottom:1px solid var(--line)}.mega button::after{display:none}.mega b{flex:1;font-size:15px;font-weight:500}
 .mega button[data-fold]{min-height:48px;padding:0 12px;background:#f3fcfa;border-bottom-color:#cfeee8}.mega button[data-fold] b{font-size:16.5px;font-weight:700;color:var(--deep)}
 .mega button[data-fold]::after{content:"";display:block;flex:none;width:8px;height:8px;border:solid var(--teal);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
-.mega button[data-fold]:is(:hover,:focus-visible){background:#e0f6f1}
 .mega button[data-fold][aria-expanded=true]{background:#c8ede6;border-bottom-color:#a9dfd5}.mega button[data-fold][aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
 .mega .grp:last-child>button[aria-expanded=false],.mega .grp:last-child .sub button:last-child{border-bottom:0}
 @media(max-width:600px){.menu.mega{width:calc(100% - 16px)}}
@@ -232,3 +231,26 @@ main h2{font-size:26px;font-weight:800;letter-spacing:-.01em;line-height:1.2;bor
 .side main .head{flex-wrap:wrap}
 /* the lines under a manager are lower than the managers; on a phone they stay high for the finger */
 .side .mega .sub button{min-height:max(26px,calc(var(--row)*.72))}@media(hover:hover){:root:not(.phone):not(.side) .mega .sub button{min-height:34px}}
+/* everything that is selected has the one colour of the app: marked letters, the part of a date, the line of a list, the line of a menu.
+   Only one place is teal at a time. The pointer has it while the mouse moves; html.keys, set in app.js by a key, gives it back to the marked line */
+:root{accent-color:var(--teal);caret-color:var(--teal)}
+/* a browser that hands the colour of marked letters down needs it only once, which is quicker */
+@supports(appearance:base-select){:root::selection{background:var(--teal);color:#fff}:is(.top,.total,.calc,.toast,.gh,th,.btn)::selection,tbody tr:is(.on,:hover) td::selection{background:var(--edge);color:var(--deep)}}@supports not (appearance:base-select){::selection{background:var(--teal);color:#fff}}
+::-webkit-datetime-edit-day-field:focus-within,::-webkit-datetime-edit-month-field:focus-within,::-webkit-datetime-edit-year-field:focus-within{background:var(--teal);color:#fff}
+tbody tr.on,tbody tr.tap:active{--on:var(--teal);--in:#fff;--lite:#fff;--chip:#fff;--chipin:var(--teal);--done:var(--green)}
+@media(hover:hover){:root:not(.keys) :is(main,dialog):has(tbody tr:hover) tr.on{--on:var(--tint2);--in:var(--ink);--lite:initial;--chip:initial;--chipin:initial;--done:initial}
+:root:not(.keys) tbody tr:hover,:root:not(.keys) :is(main,dialog):has(tbody tr:hover) tr.on:hover{--on:var(--teal);--in:#fff;--lite:#fff;--chip:#fff;--chipin:var(--teal);--done:var(--green)}}
+/* only the marked and the pointed line match, so that long lists stay quick */
+tbody tr:is(.on,:hover,:active) td{background:var(--on,#fff);color:var(--in,inherit)}tbody tr:is(.on,:hover,:active) td :is(.code,.goto){color:var(--lite,#0b7272)}tbody tr:is(.on,:hover,:active) td :is(.what,.under,.none){color:var(--lite,var(--mute))}tbody tr:is(.on,:hover,:active) td .goto{color:var(--lite,var(--teal))}
+tbody tr:is(.on,:hover,:active) td .q.t{background:var(--chip,var(--teal));color:var(--chipin,#fff)}tbody tr:is(.on,:hover,:active) td .q.g{background:var(--chip,var(--green));color:var(--done,#fff)}
+tbody tr:is(.on,:hover,:active) td .btn:not(.red,.white,.dark,.danger){background:var(--chip,var(--teal));border-color:var(--chip,var(--teal));color:var(--chipin,#fff)}tbody tr:is(.on,:hover,:active) td .btn:focus-visible{outline-color:var(--lite,var(--teal))}
+/* the menus in the same way */
+.menu button[aria-current=true],.menu button:focus-visible{background:var(--teal);border-bottom-color:var(--teal)}.menu button:is([aria-current=true],:focus-visible) :is(b,small){color:#fff}
+.mega button[data-fold]:focus-visible{background:var(--teal);box-shadow:none}.mega button[data-fold]:focus-visible::after{border-color:#fff}
+.menu:has(button:focus-visible) button[aria-current=true]:not(:focus-visible){background:var(--tint2);border-bottom-color:var(--line);box-shadow:inset 5px 0 0 var(--teal)}.menu:has(button:focus-visible) button[aria-current=true]:not(:focus-visible) b{color:var(--deep)}
+@media(hover:hover){:root:not(.keys) .menu:has(button:hover) button:not(:hover):is([aria-current=true],:focus-visible){background:var(--tint2);border-bottom-color:var(--line);box-shadow:inset 5px 0 0 var(--teal)}:root:not(.keys) .menu:has(button:hover) button:not(:hover):is([aria-current=true],:focus-visible) :is(b,small){color:var(--deep)}:root:not(.keys) .menu:has(button:hover) button:not(:hover):focus-visible::after{border-color:var(--teal)}
+:root:not(.keys) .menu button:hover{background:var(--teal);border-bottom-color:var(--teal);box-shadow:none}:root:not(.keys) .menu button:hover :is(b,small){color:#fff}:root:not(.keys) .mega button[data-fold]:hover::after{border-color:#fff}}
+.mega button[data-fold]:has(+.sub [aria-current=true]):focus-visible{background:var(--teal);box-shadow:none}
+/* the lists of names under a box */
+@media(hover:hover){:root:not(.keys) .combo ul:has(li:hover) li[aria-selected=true]:not(:hover){background:var(--tint2);color:var(--ink)}:root:not(.keys) .combo ul:has(li:hover) li[aria-selected=true]:not(:hover) b{color:#0b7272}
+:root:not(.keys) .combo li[data-i]:hover{background:var(--teal);color:#fff}:root:not(.keys) .combo li[data-i]:hover b{color:#fff}}

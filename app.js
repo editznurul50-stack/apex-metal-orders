@@ -896,6 +896,8 @@ addEventListener('resize', () => { closeMenu(); if (side()) fitMenus(); }); $('t
 const PAGES = ['tab', 'ord', 'dl', 'rv', 'mas', 'inv', 'rq'], pageLine = e => { const b = e.target.closest?.('#head button'), k = b && PAGES.find(x => b.dataset[x]); return k && `#${k}=${b.dataset[k]}`; };
 const newTab = e => { const p = pageLine(e); if (p) { e.preventDefault(); open(location.pathname + location.search + p, '_blank', 'noopener'); } return !!p; };
 document.addEventListener('mousedown', e => { if (e.button === 1 && pageLine(e)) e.preventDefault(); }); document.addEventListener('auxclick', e => { if (e.button === 1) newTab(e); });
+/* the teal line belongs to the keyboard after a key, and to the mouse as soon as it really moves (a list that scrolls under a resting mouse is no move) */
+{ const keys = document.documentElement.classList; let was = ''; addEventListener('keydown', () => keys.add('keys'), true); addEventListener('pointermove', e => { const now = e.screenX + ',' + e.screenY; if (now !== was) { was = now; keys.remove('keys'); } }, { capture: true, passive: true }); }
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.repeat && user && !document.querySelector('dialog[open]')) newTab(e); });
 function askedPage() { const m = /^#(tab|ord|dl|rv|mas|inv|rq)=(\w+)$/.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search); return document.querySelector(`#head [data-${m[1]}="${m[2]}"]`); }
 document.addEventListener('click', e => {
