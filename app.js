@@ -8,8 +8,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const p2 = n => String(n).padStart(2, '0'), iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const today = () => iso(new Date()), yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return iso(d); };
 const dmy = s => s ? s.split('-').reverse().join('/') : '';
-const r3 = n => Math.round(n * 1000) / 1000, num = n => r3(+n || 0).toLocaleString('en-IN'), money = n => Math.round(+n || 0).toLocaleString('en-IN');
-const natural = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true, sensitivity: 'base' });
+const r3 = n => Math.round(n * 1000) / 1000, IN = new Intl.NumberFormat('en-IN'), num = n => IN.format(r3(+n || 0)), money = n => IN.format(Math.round(+n || 0)); /* made once: making it again for every number was most of the work of a long list */
+const counting = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }), natural = (a, b) => counting.compare(String(a), String(b)), up = (a, b) => a < b ? -1 : a > b ? 1 : 0; /* up: for dates such as 2026-12-24 */
 /* product codes in counting order. A size such as 3/4'' is not the number 3: it stands just before the 300 series, as in the company's own list */
 const place = c => { const m = /^\s*(\d+)\s*(\/\s*\d)?/.exec(c); return !m ? Infinity : m[2] ? m[1] * 100 - 0.5 : +m[1]; };
 const byCode = (a, b) => { const x = place(a), y = place(b); return x === y ? natural(a, b) : x < y ? -1 : 1; };
@@ -164,7 +164,7 @@ const rowsOf = {
   /* product by product: what is fully delivered is in Completed Delivery at once, the rest of the same order stays in Pending Delivery */
   delivery: () => view().orders.filter(o => (dl === 'edit' || o.pend > 0 === (dl === 'pending')) && has($('dlSearch').value, o.party, o.marketer, o.code, o.name)).reverse(),
   report: () => view().orders.filter(o => o.pend > 0 && pick('rMarketer', 'rParty')(o)),
-  history: () => view().orders.filter(pick('hMarketer', 'hParty')).sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i),
+  history: () => view().orders.filter(pick('hMarketer', 'hParty')).sort((a, b) => up(b.date, a.date) || b.i - a.i),
   receive() { const a = $('fgFrom').value, b = $('fgTo').value; return received().filter(r => (!a || r.receive_date >= a) && (!b || r.receive_date <= b) && has($('fgSearch').value, r.code, r.name, r.voucher_no)); },
   requisition(s = $('rqSearch').value) {
     const ord = new Map(); rqOrders().forEach(o => ord.set(o.product_id, r3((ord.get(o.product_id) || 0) + o.pend)));
@@ -173,7 +173,7 @@ const rowsOf = {
   /* the same shortage, party by party: the stock goes to the oldest pending order first, so both views add up to the same number */
   partyRequisition(s = $('rqSearch').value) {
     const left = new Map(), g = new Map(), all = $('rqMode').value === 'all';
-    rqOrders().sort((x, y) => x.date.localeCompare(y.date) || x.i - y.i).forEach(o => {
+    rqOrders().sort((x, y) => up(x.date, y.date) || x.i - y.i).forEach(o => {
       const have = left.get(o.product_id) ?? (view().prods.get(o.product_id)?.stock || 0), from = Math.max(0, Math.min(o.pend, have)); left.set(o.product_id, r3(have - from));
       const p = g.get(o.party_id) || g.set(o.party_id, { id: o.party_id, marketer_id: o.marketer_id, marketer: o.marketer, party: o.party, items: new Map(), short: [] }).get(o.party_id), x = p.items.get(o.product_id) || p.items.set(o.product_id, { id: o.product_id, code: o.code, name: o.name, order: 0, from: 0, req: 0 }).get(o.product_id);
       x.order = r3(x.order + o.pend); x.from = r3(x.from + from); x.req = r3(x.order - x.from); if (o.pend > from) p.short.push(o);
@@ -200,11 +200,11 @@ const rowsOf = {
 /* finish goods: everything received on one date under one voucher number is one line of the list */
 const voucherKey = r => r.receive_date + '|' + r.voucher_no.trim().toLowerCase();
 const received = () => [...DB.receives.values()].map(r => ({ ...r, qty: +r.qty, key: voucherKey(r), code: DB.products.get(r.product_id)?.code || '?', name: DB.products.get(r.product_id)?.name || '?' }));
-const vouchers = rows => { const g = new Map(), all = new Map(); DB.receives.forEach(r => { const k = voucherKey(r); all.set(k, (all.get(k) || 0) + 1); }); rows.forEach(r => { const v = g.get(r.key); if (v) v.rows.push(r); else g.set(r.key, { key: r.key, date: r.receive_date, no: r.voucher_no.trim() || '-', all: all.get(r.key), rows: [r] }); }); g.forEach(v => { v.rows.sort((a, b) => byCode(a.code, b.code)); v.qty = sum(v.rows, x => x.qty); }); return [...g.values()].sort((a, b) => b.date.localeCompare(a.date) || natural(b.no, a.no)); };
+const vouchers = rows => { const g = new Map(), all = new Map(); DB.receives.forEach(r => { const k = voucherKey(r); all.set(k, (all.get(k) || 0) + 1); }); rows.forEach(r => { const v = g.get(r.key); if (v) v.rows.push(r); else g.set(r.key, { key: r.key, date: r.receive_date, no: r.voucher_no.trim() || '-', all: all.get(r.key), rows: [r] }); }); g.forEach(v => { v.rows.sort((a, b) => byCode(a.code, b.code)); v.qty = sum(v.rows, x => x.qty); }); return [...g.values()].sort((a, b) => up(b.date, a.date) || natural(b.no, a.no)); };
 const groups = rows => { const g = new Map(); rows.forEach(o => { const k = o.party_id; (g.get(k) || g.set(k, { marketer: o.marketer, party: o.party, rows: [] }).get(k)).rows.push(o); }); return [...g.values()].map(x => ({ ...x, qty: sum(x.rows, o => o.pend), value: x.rows.reduce((t, o) => t + o.value, 0) })).sort((a, b) => natural(a.marketer, b.marketer) || natural(a.party, b.party)); };
 /* the parties of the pending report under their marketer */
 const sellers = g => { const m = new Map(); g.forEach(x => { const k = x.rows[0].marketer_id, s = m.get(k); if (s) s.list.push(x); else m.set(k, { marketer: x.marketer, list: [x] }); }); return [...m.values()].map(s => ({ ...s, qty: sum(s.list, x => x.qty), value: val(s.list) })); };
-const deliveries = () => sellers(bills(rowsOf.delivery())).map(m => ({ ...m, id: m.list[0].rows[0].marketer_id, del: sum(m.list, b => b.del), pend: sum(m.list, b => b.pend), list: m.list.sort((a, b) => b.date.localeCompare(a.date)) })).sort((a, b) => natural(a.marketer, b.marketer));
+const deliveries = () => sellers(bills(rowsOf.delivery())).map(m => ({ ...m, id: m.list[0].rows[0].marketer_id, del: sum(m.list, b => b.del), pend: sum(m.list, b => b.pend), list: m.list.sort((a, b) => up(b.date, a.date)) })).sort((a, b) => natural(a.marketer, b.marketer));
 const market = rows => { const g = new Map(); rows.forEach(o => { const x = g.get(o.product_id) || g.set(o.product_id, { code: o.code, name: o.name, qty: 0, value: 0, parties: new Set() }).get(o.product_id); x.qty = r3(x.qty + o.pend); x.value += o.value; x.parties.add(o.party_id); }); return [...g.values()].sort((a, b) => byCode(a.code, b.code)); };
 const val = rows => rows.reduce((t, o) => t + o.value, 0);
 /* the order and delivery lists: one line for each order, with all its products inside */
@@ -217,7 +217,7 @@ const notes = b => { const n = [...new Set(b.rows.map(o => o.note).filter(Boolea
 const who1 = b => `${esc(b.party)}${notes(b)}<small class="under lines"><span>${dmy(b.date)}</span><span>${esc(b.marketer)}</span><span>Products: ${items(b)}</span></small>`; /* for narrow screens */
 /* order history: what one party ordered on all dates */
 const tally = rows => { const done = rows.filter(o => o.pend <= 0).length; return { n: rows.length, done, open: rows.length - done, qty: sum(rows, o => o.qty), del: sum(rows, o => o.del), pend: sum(rows, o => o.pend) }; };
-const newest = (a, b) => b.date.localeCompare(a.date) || byCode(a.code, b.code) || a.i - b.i;
+const newest = (a, b) => up(b.date, a.date) || byCode(a.code, b.code) || a.i - b.i;
 const histories = rows => { const g = new Map(); rows.forEach(o => { const b = g.get(o.party_id); if (b) b.push(o); else g.set(o.party_id, [o]); }); return [...g].map(([id, rows]) => ({ id, party: rows[0].party, marketer: rows[0].marketer, rows: rows.sort(newest), ...tally(rows) })).sort((a, b) => natural(a.marketer, b.marketer) || natural(a.party, b.party)); };
 const states = x => `<div class="states">${x.done ? `<span class="q g">${num(x.done)} COMPLETED</span>` : ''}${x.open ? `<span class="q p">${num(x.open)} PENDING</span>` : ''}</div>`;
 const tiles = x => [['Order Qty', num(x.qty), ''], ['Delivered', num(x.del), 'in'], ['Pending', num(x.pend), x.pend > 0 ? 'bad' : ''], ['Completed Products', `${num(x.done)} of ${num(x.n)}`, 'now']].map(([t, v, c]) => `<div class="tile ${c}"><small>${t}</small><b>${v}</b></div>`).join('');
@@ -240,7 +240,7 @@ function pendingWin() {
 function stockWin() {
   const p = view().prods.get(win.key); if (!p) return false; let stock = p.opening;
   const all = [...p.recv.map(r => ({ id: r.id, date: r.receive_date, at: r.created_at, in: +r.qty, no: r.voucher_no.trim() || '-' })), ...view().orders.filter(o => o.product_id === p.id).flatMap(o => o.ds.map(d => ({ id: d.id, date: d.delivery_date, at: d.created_at, out: +d.qty, o })))]
-    .sort((a, b) => a.date.localeCompare(b.date) || !!a.out - !!b.out || String(a.at).localeCompare(String(b.at))); /* on one day the goods come in first */
+    .sort((a, b) => up(a.date, b.date) || !!a.out - !!b.out || String(a.at).localeCompare(String(b.at))); /* on one day the goods come in first */
   all.forEach(x => { x.stock = stock = r3(stock + (x.in || 0) - (x.out || 0)); });
   const came = all.filter(x => x.in), sold = all.filter(x => x.out), dash = x => x || none;
   $('winTitle').textContent = `${p.code} - ${p.name}`; $('winTotal').hidden = true;
@@ -254,7 +254,7 @@ function billWin() {
   const [b] = bills(view().bills.get(win.key) || []); if (!b) return false; const worth = o => o.del * o.after, disc = o => num(o.disc) + '%';
   $('winTitle').textContent = `Sales Bill: ${b.party}`; $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
   $('winInfo').innerHTML = [['Order Date', dmy(b.date)], ['Marketer', b.marketer], ['Products', num(b.all)]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('') + `<div>${status(b)}</div>`;
-  $('winTable').innerHTML = table('win', [['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'], ['Product Name', 'l', o => `${esc(o.name)}${note(o)}${[...o.ds].sort((x, y) => x.delivery_date.localeCompare(y.delivery_date)).map(d => `<small class="what">Sales ${dmy(d.delivery_date)}: ${num(d.qty)} pcs</small>`).join('')}<small class="under">Order ${num(o.qty)}<br>Pending ${num(o.pend)}<br>Price ${num(o.price)}<br>Disc ${disc(o)}</small>`], ['Order Qty', 'c', o => q(o.qty, 'l')], ['Sales', 'c', o => q(o.del, 'a')], ['Pending', 'c', o => q(o.pend, o.pend > 0 ? 'p' : 'l')], ['Price', 'c', o => num(o.price)], ['Disc %', 'c', disc], ['After Disc', 'c', o => money(o.after)], ['Sales Value', 'r', o => `<b>${money(worth(o))}</b>`]], b.rows, '', () => null);
+  $('winTable').innerHTML = table('win', [['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'], ['Product Name', 'l', o => `${esc(o.name)}${note(o)}${[...o.ds].sort((x, y) => up(x.delivery_date, y.delivery_date)).map(d => `<small class="what">Sales ${dmy(d.delivery_date)}: ${num(d.qty)} pcs</small>`).join('')}<small class="under">Order ${num(o.qty)}<br>Pending ${num(o.pend)}<br>Price ${num(o.price)}<br>Disc ${disc(o)}</small>`], ['Order Qty', 'c', o => q(o.qty, 'l')], ['Sales', 'c', o => q(o.del, 'a')], ['Pending', 'c', o => q(o.pend, o.pend > 0 ? 'p' : 'l')], ['Price', 'c', o => num(o.price)], ['Disc %', 'c', disc], ['After Disc', 'c', o => money(o.after)], ['Sales Value', 'r', o => `<b>${money(worth(o))}</b>`]], b.rows, '', () => null);
   $('winTotal').innerHTML = `<span>Order Qty: ${num(b.qty)}</span><span>Sales: ${num(b.del)}</span><span>Pending: ${num(b.pend)}</span><span>Sales Value: <b>${money(sum(b.rows, worth))}</b></span>`; return true;
 }
 /* what one party is short of. The dates and the choice on the page count here too, the search does not */
@@ -269,7 +269,7 @@ function requisitionWin() {
 /* the pending orders behind the Total Order of one product, marketer by marketer. The dates on the page count here too, so the sum is the number on the page */
 function needsWin() {
   const p = view().prods.get(win.key); if (!p) return false;
-  const rows = bills(rqOrders().filter(o => o.product_id === p.id)).sort((a, b) => natural(a.marketer, b.marketer) || natural(a.party, b.party) || a.date.localeCompare(b.date)).map(b => ({ ...b, id: b.key })), t = sum(rows, b => b.pend), from = $('rqFrom').value, to = $('rqTo').value;
+  const rows = bills(rqOrders().filter(o => o.product_id === p.id)).sort((a, b) => natural(a.marketer, b.marketer) || natural(a.party, b.party) || up(a.date, b.date)).map(b => ({ ...b, id: b.key })), t = sum(rows, b => b.pend), from = $('rqFrom').value, to = $('rqTo').value;
   $('winTitle').textContent = `${p.code} - ${p.name}`; $('winTotal').hidden = !rows.length;
   $('winInfo').innerHTML = [['Orders', num(rows.length)], ['Parties', num(new Set(rows.map(b => b.rows[0].party_id)).size)], ...(from || to ? [['Order Date', `${dmy(from) || 'Start'} to ${dmy(to) || 'now'}`]] : [])].map(([a, b]) => `<div><small>${a}</small><b>${esc(b)}</b></div>`).join('');
   $('winTiles').innerHTML = [['Current Stock', p.stock, ''], ['Total Order', t, 'out'], ['Total Requisition', r3(Math.max(0, t - p.stock)), 'now']].map(([a, n, c]) => `<div class="tile ${c}"><small>${a}</small><b>${num(n)}</b></div>`).join('');
@@ -543,7 +543,7 @@ const act = {
   },
   /* a requisition is not saved anywhere: it is worked out from the pending orders. So it goes away when the orders that are short of stock go. What was delivered stays */
   delRq(id) {
-    const x = requisitionOf(id); if (!x) return; const old = [...x.short].sort((a, b) => byCode(a.code, b.code) || a.date.localeCompare(b.date)), gone = old.filter(o => !o.ds.length), kept = old.filter(o => o.ds.length), ids = gone.map(o => o.id);
+    const x = requisitionOf(id); if (!x) return; const old = [...x.short].sort((a, b) => byCode(a.code, b.code) || up(a.date, b.date)), gone = old.filter(o => !o.ds.length), kept = old.filter(o => o.ds.length), ids = gone.map(o => o.id);
     const head = `<div class="info">${esc(x.party)}<br>Marketer ${esc(x.marketer)} | Requisition ${num(x.req)}</div>`, list = (rows, more) => `<ul class="dellist">${rows.map(o => `<li><b>${esc(o.code)}</b> - ${esc(o.name)}, order of ${dmy(o.date)}, ${more(o)}</li>`).join('')}</ul>`;
     const stays = kept.length ? `<p class="muted"><b>${kept.length === 1 ? '1 order product stays, because it has' : num(kept.length) + ' order products stay, because they have'} deliveries:</b></p>${list(kept, o => `${num(o.del)} of ${num(o.qty)} pcs delivered`)}` : '';
     if (!gone.length) return dialog('These orders have deliveries', head + stays + '<p class="muted">They cannot be deleted. To stop the rest of a product, open the order in Edit Order, press EDIT, and set its order quantity to what was delivered.</p>');
@@ -560,7 +560,7 @@ const act = {
     sure('Delete this product from the order?', `${esc(o.party)}, ${esc(o.code)} - ${esc(o.name)}, ${num(o.qty)} pcs.`, 'DELETE', async () => { await run(sb.from('apex_orders').delete().eq('id', id)); drop('orders', id); return 'Product deleted from the order'; });
   },
   editDelivery(id) {
-    const o = order(id), ds = [...o.ds].sort((a, b) => a.delivery_date.localeCompare(b.delivery_date)), line = (k, d, n) => `<div class="drow"><label>Date<input id="ddate-${k}" class="in" type="date" value="${esc(d)}" max="${today()}"></label><label>Qty<input id="dqty-${k}" class="in" type="number" inputmode="decimal" min="0" step="any" value="${esc(n)}"></label>`;
+    const o = order(id), ds = [...o.ds].sort((a, b) => up(a.delivery_date, b.delivery_date)), line = (k, d, n) => `<div class="drow"><label>Date<input id="ddate-${k}" class="in" type="date" value="${esc(d)}" max="${today()}"></label><label>Qty<input id="dqty-${k}" class="in" type="number" inputmode="decimal" min="0" step="any" value="${esc(n)}"></label>`;
     dialog('Edit Delivery', `<div class="info">${esc(o.party)} | ${esc(o.code)} - ${esc(o.name)}<br>Order ${num(o.qty)} | Delivered ${num(o.del)} | Pending ${num(o.pend)}</div>${ds.map((d, i) => line(i, d.delivery_date, +d.qty) + '<span></span></div>').join('') || '<p class="muted">Nothing delivered yet.</p>'}${ds.length ? '<p class="muted">Set a quantity to 0 to remove that delivery.</p>' : ''}${o.pend > 0 ? `<p class="mt"><b>Add a delivery to this order</b></p>${line('new', today(), '')}<span></span></div>` : ''}`,
       { ok: 'UPDATE DELIVERY', save: async () => {
         const ch = ds.map((d, i) => ({ d, qty: nq('dqty-' + i) || 0, date: $('ddate-' + i).value })).filter(x => x.qty !== +x.d.qty || x.date !== x.d.delivery_date).sort((a, b) => (a.qty - a.d.qty) - (b.qty - b.d.qty));
@@ -608,7 +608,7 @@ const act = {
   shortcuts() {
     keysNow = myKeys(); asking = '';
     dialog('Keyboard Shortcuts', '<p class="muted">Press SET KEY. Then hold <b>Alt</b> and press 1, 2 or 3 letters one after another, for example <b>Alt + PW</b> for Party Wise. Let go of Alt to finish. Keys like F2 work too.<br><b>Esc</b> always goes one step back, from any window or page. After a shortcut it goes back to the page before.<br><b>Ctrl + click</b> on a line of the menus opens that page in a new tab.<br><b>Tab</b> goes to the next box, <b>Shift + Tab</b> to the one before.<br><b>Home</b> goes to the first line of a list, <b>End</b> to the last one.</p><div id="keyList" class="keylist"></div>', { save: async () => {
-      if (asking) throw new Error('Press the keys first, or press Esc.'); const { data, error } = await sb.auth.updateUser({ data: { apex_shortcuts: { ...keysNow } } }); if (error) throw error; user = data.user; showKeys(); return 'Shortcuts saved';
+      if (asking) throw new Error('Press the keys first, or press Esc.'); const { data, error } = await sb.auth.updateUser({ data: { apex_shortcuts: { ...keysNow } } }); if (error) throw error; user = data.user; return 'Shortcuts saved';
     } }); drawKeys();
   },
   setKey(id) { asking = asking === id ? '' : id; heard = ''; wrong = false; $('dlg').querySelector('.err').textContent = ''; drawKeys(); $$('.keyset').find(b => b.dataset.id === id).focus({ preventScroll: true }); },
@@ -744,29 +744,34 @@ const showDl = v => { dl = v; if (v !== 'entry' && dlOf !== v) { dlOf = v; empty
 const showOrd = v => { ord = v; if (v !== 'entry' && ordOf !== v) { ordOf = v; empty('oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'); $('oeDate').value = 'all'; $('oeSort').value = 'new'; delete limits.orders; } };
 const showInv = v => { inv = v; if ((v === 'receives' || v === 'editReceive') && fgOf !== v) { fgOf = v; empty('fgFrom', 'fgTo', 'fgSearch'); delete limits.receive; } };
 const go = f => {
-  const was = { ...here(), y: scrollY, line: at[inv === 'stock' ? 'stTable' : 'rqTable'], limits: { ...limits }, boxes: $$('main [data-f]').filter(x => shows(x) && !DAILY.includes(x.id)).map(x => [x.id, x.value]), lists: $$('main .scroll').filter(shows).map(x => x.scrollTop) }; clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); sidePage = ''; f(); const now = here().page;
+  const was = { ...here(), y: scrollY, line: at[inv === 'stock' ? 'stTable' : 'rqTable'], limits: { ...limits }, boxes: $$('main [data-f]').filter(x => shows(x) && !DAILY.includes(x.id)).map(x => [x.id, x.value]), lists: $$('main .scroll').filter(shows).map(x => x.scrollTop) }; clearTimeout(hoverTimer); closeMenu(!!document.activeElement.closest('.menu')); sidePage = ''; exact(false); f(); const now = here().page;
   if (now !== was.page) trail = firstPage() ? [...trail.filter(p => p.page !== was.page && p.page !== now), was] : byKey ? [...trail, was].slice(-50) : []; render(); scrollTo(0, 0); anew = true;
 };
+/* The long lists are laid out part by part, as they come into sight. A page that opens again where it was left needs its exact height, so then everything is laid out at once */
+const exact = on => document.documentElement.classList.toggle('exact', on);
 function goBack() {
   if (!firstPage() && !trail.at(-1)?.tab) { if (!tab) { if (side()) sideName().focus(); return; } const b = nowOn(); tab = ''; trail = []; render(); atTop(); scrollTo(0, 0); return menuAgain(b); }
   const p = trail.pop() || (tab === firstPage() && (!tab || ord === 'entry') ? null : { tab: firstPage(), ord: 'entry', y: 0 }); if (!p) return; tab = p.tab;
   if (tab === 'order') showOrd(p.ord); if (tab === 'inventory') { showInv(p.inv); if (inv === 'requisition') { showRq(p.rqView); at.rqTable = p.line; } if (inv === 'stock') at.stTable = p.line; }
   if (tab === 'report') repView = p.repView; if (tab === 'master') showMas(p.mas); if (tab === 'delivery') showDl(p.dl);
   p.boxes?.forEach(([i, v]) => { $(i).value = v; }); if (p.limits) limits = p.limits;
-  render(); atTop(); if (lined()) { mark(lined(), true); $(lined()).querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } if (p.lists) $$('main .scroll').filter(shows).forEach((x, i) => { x.scrollTop = p.lists[i] || 0; }); scrollTo(0, p.y);
+  exact(p.y > 0); render(); atTop(); if (lined()) { mark(lined(), true); $(lined()).querySelector('tr.on')?.scrollIntoView({ block: 'nearest' }); } if (p.lists) $$('main .scroll').filter(shows).forEach((x, i) => { x.scrollTop = p.lists[i] || 0; }); scrollTo(0, p.y);
 }
-/* On a computer the lines of the chosen name stand in a column at the left of the page. They are all there, and they stay there: what is pressed opens at their right side.
-   The column changes with a press on SALES, INVENTORY or BACKUP, with Left and Right, and with the page. A small window and a phone have no room for it: there the lists drop down as below */
+/* On a computer the managers of the chosen name stand in a column at the left of the page, and they stay there. A press on a manager opens its lines under it, and what is pressed there opens at the right side.
+   The column changes with a press on SALES, INVENTORY or BACKUP, with Left and Right, and with the page, and then it shows only the managers. A small window and a phone have no room for it: there the lists drop down as below */
 const wide = matchMedia('(min-width:1000px) and (min-height:501px)'), side = () => wide.matches && !document.documentElement.classList.contains('phone');
 let sideOf = 'sales', sidePage = ''; const nameOf = b => b.dataset.menu || b.dataset.tab, sideName = () => $$('#tabs button').find(b => nameOf(b) === sideOf);
+/* a line is in sight when its manager is open */
+const managerOf = b => b.closest('.grp')?.querySelector('[data-fold]'), inSight = b => !b.closest('.sub')?.hidden;
 function sideMenu(name) {
-  const on = side(), was = document.documentElement.classList.contains('side'), page = here().page; if (!on && !was) return;
+  const on = side(), was = document.documentElement.classList.contains('side'), page = here().page, before = sideOf; if (!on && !was) return;
   if (name) sideOf = name; else if (page !== sidePage) { const m = nowOn()?.closest('.menu').id.slice(5) || tab; if (m) sideOf = m; } sidePage = page;
   if (on !== was) { closeMenu(); $$('.menu').forEach(m => { m.style.left = m.style.top = m.style.maxHeight = ''; }); document.documentElement.classList.toggle('side', on); if (on) fitMenus(); }
+  if (name || on !== was || sideOf !== before) $$('.menu [data-fold]').forEach(x => { x.setAttribute('aria-expanded', false); x.nextElementSibling.hidden = true; });
   $$('#tabs button').forEach(b => { if (on || b.dataset.menu) b.setAttribute('aria-expanded', on && nameOf(b) === sideOf); else b.removeAttribute('aria-expanded'); });
   $$('.menu').forEach(m => {
-    m.hidden = !on || m.id !== 'menu-' + sideOf; const l = $$('button:not([data-fold])', m), now = l.find(x => x.getAttribute('aria-current') === 'true') || l.find(x => x === document.activeElement) || l[0];
-    $$('[data-fold]', m).forEach(x => { x.tabIndex = on ? -1 : 0; x.setAttribute('aria-expanded', on); x.nextElementSibling.hidden = !on; }); l.forEach(x => { x.tabIndex = !on || x === now ? 0 : -1; }); /* Tab stops once in the column */
+    m.hidden = !on || m.id !== 'menu-' + sideOf; const l = $$('button', m), line = l.find(x => x.getAttribute('aria-current') === 'true'), now = [line, document.activeElement, line && managerOf(line)].find(x => l.includes(x) && inSight(x)) || l[0];
+    l.forEach(x => { x.tabIndex = !on || x === now ? 0 : -1; }); /* Tab stops once in the column */
     if (on && !m.hidden) m.scrollTop = Math.max(Math.min(m.scrollTop, now.offsetTop - 40), now.offsetTop + now.offsetHeight + 8 - m.clientHeight); /* on a low screen the column moves by itself */
   });
 }
@@ -777,7 +782,7 @@ let menuOf = null, byHover = false, bySelf = false, hoverTimer = 0;
 /* one main name of a menu is open at a time */
 function setFold(b, open) { $$('[data-fold]', b.closest('.menu')).forEach(x => { const on = open && x === b; x.setAttribute('aria-expanded', on); x.nextElementSibling.hidden = !on; }); if (open) b.nextElementSibling.lastElementChild.scrollIntoView({ block: 'nearest' }); }
 function closeMenu(back) { if (!menuOf) return; $('menu-' + menuOf.dataset.menu).hidden = true; menuOf.setAttribute('aria-expanded', 'false'); byHover = bySelf = false; if (back) menuOf.focus({ preventScroll: true }); menuOf = null; }
-/* both menus are as wide as the longest line of the two, with its keys, and a little more */
+/* both menus are as wide as the longest line of the two, and a little more */
 function fitMenus() {
   const w = $$('.mega').map(m => { const was = m.hidden; m.classList.add('size'); m.hidden = false; const x = m.getBoundingClientRect().width; m.hidden = was; m.classList.remove('size'); return x; });
   document.documentElement.style.setProperty('--menu', Math.ceil(Math.max(...w)) + 2 + 'px');
@@ -798,14 +803,14 @@ function firstMenu() {
 }
 /* the menu of a page that was closed, with the manager that the page is in marked. BACKUP has no list, so its name is marked */
 function menuAgain(line) {
-  if (side()) { (line || sideLine()).focus({ preventScroll: true }); return sideMenu(); }
+  if (side()) { (!line ? sideLine() : inSight(line) ? line : managerOf(line)).focus({ preventScroll: true }); return sideMenu(); }
   if (!line) return $('tabs').querySelector('[data-tab]').focus({ preventScroll: true });
   const name = line.closest('.menu').id.slice(5); openMenu(name, $('tabs').querySelector(`[data-menu=${name}]`)); bySelf = true; line.closest('.grp').querySelector('button').focus();
 }
 /* a mouse that rests on the name opens the list too; leaving it closes the list only after a short wait */
 const later = (f, ms) => { clearTimeout(hoverTimer); hoverTimer = setTimeout(f, ms); };
 $$('[data-menu], .menu').forEach(x => {
-  x.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse' || side()) return; clearTimeout(hoverTimer); if (x.dataset.menu && menuOf !== x) later(() => { openMenu(x.dataset.menu, x); byHover = true; }, menuOf ? 120 : 220); });
+  x.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse' || side()) return; clearTimeout(hoverTimer); if (x.dataset.menu && menuOf !== x) later(() => { openMenu(x.dataset.menu, x); byHover = true; }, menuOf ? 60 : 90); });
   x.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(hoverTimer); if (byHover) later(closeMenu, 350); });
 });
 document.addEventListener('pointerdown', e => { if (menuOf && !e.target.closest('.menu') && e.target.closest('button') !== menuOf) closeMenu(); });
@@ -821,10 +826,11 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Tab' && bySelf && tab) { closeMenu(); document.activeElement.blur(); been[''] = null; }
   else if (e.key === 'Escape' && menuOf) { did(); if (e.repeat) return; /* a long press does not close the menu that it just opened */ const x = $('menu-' + menuOf.dataset.menu).querySelector('[data-fold][aria-expanded=true]'); if (x) { byHover = false; setFold(x, false); x.focus(); } else closeMenu(true); }
   else if (document.querySelector('dialog[open]')) return;
+  else if (e.key === 'Escape' && side() && !tab && m?.querySelector('[data-fold][aria-expanded=true]')) { did(); const x = m.querySelector('[data-fold][aria-expanded=true]'); setFold(x, false); x.focus(); sideMenu(); }
   else if (e.key === 'F10') { did(); at().focus(); }
   else if (by && !ownSides(t)) { did(); beside(b || at(), by, !!m); }
   else if (b && e.key === 'ArrowDown') { did(); if (side()) sideLine().focus(); else if (!b.dataset.menu) b.click(); else if (menuOf === b) { byHover = false; $('menu-' + b.dataset.menu).querySelector('button').focus(); } else openMenu(b.dataset.menu, b, true); }
-  else if (m && ['ArrowDown', 'ArrowUp', ...(side() && tab ? [] : ['Home', 'End'])].includes(e.key)) { did(); const l = $$('button', m).filter(x => x.offsetParent && !(side() && x.dataset.fold !== undefined)), i = l.indexOf(t); l[{ ArrowDown: (i + 1) % l.length, ArrowUp: (i - 1 + l.length) % l.length, Home: 0, End: l.length - 1 }[e.key]].focus(); }
+  else if (m && ['ArrowDown', 'ArrowUp', ...(side() && tab ? [] : ['Home', 'End'])].includes(e.key)) { did(); const l = $$('button', m).filter(x => x.offsetParent), i = l.indexOf(t); l[{ ArrowDown: (i + 1) % l.length, ArrowUp: (i - 1 + l.length) % l.length, Home: 0, End: l.length - 1 }[e.key]].focus(); }
 });
 /* ---------- keyboard shortcuts ----------
    The user chooses the keys. They are kept with the account, so they are the same on every computer.
@@ -860,8 +866,6 @@ function takeKey() {
 const listening = () => asking && $('dlg').open && $('keyList');
 function runJob(k) { const m = myKeys(), job = ALLJOBS.find(([id]) => m[id] === k); typed = ''; clearTimeout(typedTimer); if (!job) return; shutWin(); byKey = true; try { document.querySelector('#head ' + job[2]).click(); } finally { byKey = false; } job[3]?.(); }
 function drawKeys() { const y = $('keyList').scrollTop; $('keyList').innerHTML = JOBS.map(([t, l]) => `<h3>${t}</h3>${l.map(([id, name]) => `<div class="keyrow"><span>${name}</span><button type="button" class="btn xs keyset ${asking === id ? 'ask' : keysNow[id] ? '' : 'white'}" data-act="setKey" data-id="${id}" aria-label="Keys for ${name}">${asking === id ? 'PRESS KEYS...' : keysNow[id] ? keyName(keysNow[id]) : 'SET KEY'}</button>${keysNow[id] ? `<button type="button" class="btn xs red" data-act="dropKey" data-id="${id}" aria-label="Remove the keys of ${name}">X</button>` : '<i></i>'}</div>`).join('')}`).join(''); $('keyList').scrollTop = y; }
-/* the chosen keys are written beside the names in the menus */
-function showKeys() { const m = myKeys(); $$('.menu button kbd').forEach(x => x.remove()); ALLJOBS.forEach(([id, name, sel, then]) => { const b = document.querySelector('#head ' + sel); if (!b || (then && b.dataset.mas)) return; b.title = m[id] ? 'Shortcut: ' + keyName(m[id]) : ''; if (m[id] && b.closest('.menu')) { const k = document.createElement('kbd'); k.textContent = keyName(m[id]).replaceAll(' + ', '+'); b.append(k); } }); }
 addEventListener('keydown', e => {
   if (!user || !loaded || e.isComposing && !e.altKey && !e.ctrlKey) return; const only = /^(Control|Alt|Shift|Meta|OS)/.test(e.code) || !e.code;
   if (listening()) {
@@ -897,7 +901,7 @@ document.addEventListener('click', e => {
   const l = e.target.closest('tr.line'); if (l) mark(l.closest('#stTable, #rqTable, #winTable').id, !e.target.closest('button'), l);
   const b = e.target.closest('button, tr.tap'); if (!b) return; const d = b.dataset;
   if (side() && d.menu) { sideMenu(d.menu); if (!e.detail && document.activeElement === b) sideLine().focus(); return; } /* Enter goes into the column */
-  if (d.fold !== undefined) { if (side()) return; byHover = false; setFold(b, b.getAttribute('aria-expanded') !== 'true'); return; }
+  if (d.fold !== undefined) { byHover = false; setFold(b, b.getAttribute('aria-expanded') !== 'true'); sideMenu(); return; }
   if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && (byHover || bySelf)) byHover = bySelf = false; else openMenu(d.menu, b); return; }
   if (d.tab) go(() => tab = d.tab); else if (d.inv) { go(() => { tab = 'inventory'; showInv(d.inv); at.stTable = ''; }); if (inv === 'stock') mark('stTable', true); } else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
   else if (d.ord) go(() => { tab = 'order'; showOrd(d.ord); });
@@ -920,7 +924,7 @@ document.addEventListener('submit', e => {
   if (f.id === 'fDlg') { const next = e.submitter?.value === 'next'; save(f, async () => { const m = await onSave(); if (next) act.addMaster('', $('eM') && combos.eM.get()); else shut(); home(); return m; }); }
   else save(f, async () => { const m = await forms[f.id](e.submitter?.value); if (m) home(); return m; }, e.submitter);
 });
-document.addEventListener('input', e => { const f = e.target.dataset.f; if (f) { clearTimeout(pending); pending = setTimeout(() => draw[f](), e.target.type === 'search' ? 120 : 0); } });
+document.addEventListener('input', e => { const f = e.target.dataset.f; if (f) { clearTimeout(pending); pending = setTimeout(() => draw[f](), 0); } });
 ['oQty', 'oPrice', 'oDisc'].forEach(i => $(i).addEventListener('input', orderInfo)); $('dProduct').addEventListener('change', () => { deliveryInfo(); if ($('dProduct').value) $('dQty').focus(); }); $('orderDate').addEventListener('change', () => { render(); keepCart(); });
 /* a quantity typed in the list counts at once, without drawing the list again under the fingers */
 $('oCart').addEventListener('input', e => { const x = cart.find(x => x.key === e.target.dataset.cart); if (!x) return; x.qty = Number(e.target.value) || 0; $$('[data-value]', $('oCart')).find(b => b.dataset.value === x.key).textContent = money(lineValue(x)); $('oCartTotal').innerHTML = cartTotal(); cartHtml = cartList(); keepCart(); });
@@ -1077,11 +1081,11 @@ async function enter(u) {
   if (refused || user?.id === u.id) return; if (stale()) return void tired(); user = u; fresh(); notice = '';
   try {
     /* the app shows at once; the database itself gives nothing to an account that may not use the system */
-    if (!firstPage()) { tab = ''; render(); } $('login').hidden = true; $('app').hidden = false; $('loadStatus').textContent = 'Loading...'; joined = false; showKeys(); const asked = askedPage(); if (asked) asked.click(); else firstMenu();
+    if (!firstPage()) { tab = ''; render(); } $('login').hidden = true; $('app').hidden = false; $('loadStatus').textContent = 'Loading...'; joined = false; const asked = askedPage(); if (asked) asked.click(); else firstMenu();
     const mine = ownCart(), lists = loadAll(); lists.catch(() => {}); const member = await run(sb.rpc('apex_is_member')); if (user?.id !== u.id) return;
     if (!member) { notice = 'This account may not use this system.'; refused = true; leave(); try { await sb.auth.signOut({ scope: 'local' }); } finally { setTimeout(() => { refused = false; }, 0); } return; }
-    await lists; await mine; if (user?.id !== u.id) return; bringCart(); showKeys(); if (menuOf || side()) fitMenus(); nightly();
-    sb.auth.getUser().then(({ data }) => { if (user && data?.user?.id === user.id) { user = data.user; showKeys(); if (menuOf || side()) fitMenus(); } }, () => {}); /* shortcuts changed on another computer */
+    await lists; await mine; if (user?.id !== u.id) return; bringCart(); nightly();
+    sb.auth.getUser().then(({ data }) => { if (user && data?.user?.id === user.id) { user = data.user; } }, () => {}); /* shortcuts changed on another computer */
     channel = sb.channel('apex'); TABLES.forEach(t => channel.on('postgres_changes', { event: '*', schema: 'public', table: 'apex_' + t }, m => { arrived++; if (m.eventType === 'DELETE') drop(t, m.old.id); else put(t, m.new); })); channel.subscribe(linked);
   } catch (e) { user = null; document.documentElement.classList.remove('opening'); $('app').hidden = true; $('login').hidden = false; $('fLogin').querySelector('.err').textContent = why(e); }
 }

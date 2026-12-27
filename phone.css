@@ -18,14 +18,12 @@
 .phone .tabs button:active svg{background:var(--edge)}
 html.phone.typing .tabs{display:none}
 /* the lists open as a sheet from the bottom */
-.phone .menu{position:fixed;z-index:62;left:0!important;right:0;top:auto!important;bottom:66px;width:auto;max-width:none;min-width:0;max-height:calc(100vh - 150px)!important;padding:6px 10px 14px;border:0;border-radius:22px 22px 0 0;box-shadow:0 0 0 100vmax #02201f80;animation:sheet .2s cubic-bezier(.2,.7,.3,1)}
-.phone .menu[hidden]{display:none}@keyframes sheet{from{transform:translateY(40%);opacity:0}}
+.phone .menu{position:fixed;z-index:62;left:0!important;right:0;top:auto!important;bottom:66px;width:auto;max-width:none;min-width:0;max-height:calc(100vh - 150px)!important;padding:6px 10px 14px;border:0;border-radius:22px 22px 0 0;box-shadow:0 0 0 100vmax #02201f80}
+.phone .menu[hidden]{display:none}
 .sheet{padding:10px 10px 8px;font-size:17px;font-weight:700;color:var(--deep)}.sheet::before{content:"";display:block;width:38px;height:4px;margin:0 auto 12px;border-radius:9px;background:var(--edge)}
 .phone .menu button{min-height:58px}
 .phone .btn:active{filter:brightness(.88)}
 .phone .card{padding:14px;box-shadow:0 1px 4px #004d4d14}
-.phone main>section{animation:page .18s ease-out}@keyframes page{from{opacity:.35;transform:translateY(6px)}}
 .phone .toast{bottom:86px;width:max-content}
 .phone dialog:not(.side){width:calc(100vw - 20px)}
-@media(prefers-reduced-motion:reduce){.phone .menu,.phone main>section{animation:none}}
 .phone .menu.mega{width:auto;border:0;border-radius:22px 22px 0 0;padding:0 0 10px}.phone .mega button{min-height:48px}.phone .tabs.main{gap:0}.phone .where{margin-top:12px}
