@@ -83,8 +83,9 @@ function combo(id, { items, pick, clear }) {
   const open = all => { const q = all ? '' : inp.value; list = items().filter(x => has(q, x.label)).slice(0, 80); const w = q.trim().toLowerCase(); at = Math.max(0, w ? list.findIndex(x => { const l = x.label.toLowerCase(); return l === w || l.startsWith(w + ' - '); }) : 0); /* the exact name or code comes first */ ul.classList.remove('gone'); ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); draw(); };
   const shut = () => { ul.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
   const choose = x => { sel = x; inp.value = x.label; shut(); pick?.(x); };
-  inp.addEventListener('focus', () => { inp.select(); open(true); }); inp.addEventListener('click', () => ul.hidden && open(true));
-  inp.addEventListener('input', () => { if (sel) { sel = null; clear?.(); } else if (!inp.value) clear?.(); open(); });
+  /* the list stays away until something is typed, or until Arrow Down asks for all of it */
+  inp.addEventListener('focus', () => inp.select());
+  inp.addEventListener('input', () => { if (sel) { sel = null; clear?.(); } else if (!inp.value) clear?.(); if (inp.value.trim()) open(); else shut(); });
   /* while a button is being pressed the open list only turns invisible: if it went away at once the page would move under the mouse and the press would miss the button */
   const fade = () => { ul.classList.add('gone'); addEventListener('pressdone', () => { if (ul.classList.contains('gone')) { ul.classList.remove('gone'); shut(); } }, { once: true }); };
   inp.addEventListener('blur', () => { if (pressing && !ul.hidden) fade(); else shut(); if (!sel && inp.value) { const m = items().filter(x => x.label.toLowerCase() === inp.value.trim().toLowerCase()); if (m.length === 1) choose(m[0]); } });
