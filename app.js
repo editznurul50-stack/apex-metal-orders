@@ -782,9 +782,10 @@ let menuOf = null, byHover = false, bySelf = false, hoverTimer = 0;
 /* one main name of a menu is open at a time */
 function setFold(b, open) { $$('[data-fold]', b.closest('.menu')).forEach(x => { const on = open && x === b; x.setAttribute('aria-expanded', on); x.nextElementSibling.hidden = !on; }); if (open) b.nextElementSibling.lastElementChild.scrollIntoView({ block: 'nearest' }); }
 function closeMenu(back) { if (!menuOf) return; $('menu-' + menuOf.dataset.menu).hidden = true; menuOf.setAttribute('aria-expanded', 'false'); byHover = bySelf = false; if (back) menuOf.focus({ preventScroll: true }); menuOf = null; }
-/* both menus are as wide as the longest line of the two, and a little more */
+/* both menus are as wide as the longest line of the two, and a little more. The column at the left reaches to the divider between INVENTORY and BACKUP */
 function fitMenus() {
-  const w = $$('.mega').map(m => { const was = m.hidden; m.classList.add('size'); m.hidden = false; const x = m.getBoundingClientRect().width; m.hidden = was; m.classList.remove('size'); return x; });
+  const w = $$('.mega').map(m => { const was = m.hidden; m.classList.add('size'); m.hidden = false; const x = m.getBoundingClientRect().width; m.hidden = was; m.classList.remove('size'); return x; }), t = $('tabs').querySelector('[data-menu=inventory]');
+  if (side()) w.push(t.getBoundingClientRect().right - $('tabs').getBoundingClientRect().left - 2);
   document.documentElement.style.setProperty('--menu', Math.ceil(Math.max(...w)) + 2 + 'px');
 }
 /* a menu always opens with only its manager names; the lines of one come with a press */

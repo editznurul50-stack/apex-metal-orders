@@ -221,3 +221,4 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 @media(max-width:1180px){.side #hisTable :is(th,td){padding:9px 6px;font-size:13px}.side #hisTable .btn{padding:0 11px}.side #hisTable .q{padding:3px 8px}.side #hisTable .states{flex-direction:column;align-items:center}}
 /* what is below the screen is laid out when it comes into sight, so that a long page opens at once */
 :root:not(.exact) :is(.group.seller:nth-of-type(n+3),#oeSum){content-visibility:auto;contain-intrinsic-size:auto 560px}
+@media(max-width:1050px){.side #hisTable :is(th,td){padding:9px 4px}}
