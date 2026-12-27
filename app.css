@@ -169,7 +169,7 @@ dialog.win[open]{display:flex;flex-direction:column}.win>*{flex:none}#winTable{f
 @media(max-width:900px){#rqTable .seller td .row{flex-direction:column;align-items:stretch}}@media(min-width:601px) and (max-width:900px){#rqTable .seller th:last-child{width:112px}#rqTable .seller :is(th,td){padding-left:6px;padding-right:6px}#rqTable .seller :is(th,td):first-child{padding-left:14px}}
 @media(max-width:600px){#rqTable .seller :is(th,td):is(:nth-child(3),:nth-child(4)){display:none}}
 /* stock report: a line opens the whole life of its product */
-tr.tap{cursor:pointer}tbody tr:focus{outline:none}:is(#stTable,#rqTable,#winTable) .scroll{scroll-padding-top:44px}.what{display:block;font-size:13px;line-height:1.45;color:var(--mute);font-weight:500;overflow-wrap:anywhere}
+tr.tap{cursor:pointer}tbody tr:focus{outline:none}.scroll{scroll-padding-top:50px}.what{display:block;font-size:13px;line-height:1.45;color:var(--mute);font-weight:500;overflow-wrap:anywhere}
 @media(max-width:600px){#winTable[data-kind=stock] :is(th,td){display:table-cell}#winTable[data-kind=stock] :is(th,td):first-child{display:none}#winTable[data-kind=stock] .under{margin:0}}
 @media(max-width:380px){#winTable[data-kind=stock] :is(th,td){padding-left:3px;padding-right:3px}}@media(max-width:340px){#winTable[data-kind=stock] :is(th,td){padding-left:2px;padding-right:2px;font-size:11.5px}#winTable[data-kind=stock] th{font-size:12.5px}#winTable[data-kind=stock] .q{padding:3px 6px;font-size:12px}}
 /* the orders of one product: on a phone the marketer, the date and the quantities stand under the party */
@@ -232,29 +232,28 @@ main h2{font-size:26px;font-weight:800;letter-spacing:-.01em;line-height:1.2;bor
 /* the lines under a manager are lower than the managers; on a phone they stay high for the finger */
 .side .mega .sub button{min-height:max(26px,calc(var(--row)*.72))}@media(hover:hover){:root:not(.phone):not(.side) .mega .sub button{min-height:34px}}
 /* everything that is selected has the one colour of the app: marked letters, the part of a date, the line of a list, the line of a menu.
-   Only one place is teal at a time. The pointer has it while the mouse moves; html.keys, set in app.js by a key, gives it back to the marked line */
+   A line of a list is teal when it was clicked or reached with the keys. Under the mouse that only moves over a list a line gets a very light teal */
 :root{accent-color:var(--teal);caret-color:var(--teal)}
 /* a browser that hands the colour of marked letters down needs it only once, which is quicker */
-@supports(appearance:base-select){:root::selection{background:var(--teal);color:#fff}:is(.top,.total,.calc,.toast,.gh,th,.btn)::selection,tbody tr:is(.on,:hover) td::selection{background:var(--edge);color:var(--deep)}}@supports not (appearance:base-select){::selection{background:var(--teal);color:#fff}}
+@supports(appearance:base-select){:root::selection{background:var(--teal);color:#fff}:is(.top,.total,.calc,.toast,.gh,th,.btn)::selection,tbody tr.on td::selection{background:var(--edge);color:var(--deep)}}@supports not (appearance:base-select){::selection{background:var(--teal);color:#fff}}
 ::-webkit-datetime-edit-day-field:focus-within,::-webkit-datetime-edit-month-field:focus-within,::-webkit-datetime-edit-year-field:focus-within{background:var(--teal);color:#fff}
 tbody tr.on,tbody tr.tap:active{--on:var(--teal);--in:#fff;--lite:#fff;--chip:#fff;--chipin:var(--teal);--done:var(--green)}
-@media(hover:hover){:root:not(.keys) :is(main,dialog):has(tbody tr:hover) tr.on{--on:var(--tint2);--in:var(--ink);--lite:initial;--chip:initial;--chipin:initial;--done:initial}
-:root:not(.keys) tbody tr:hover,:root:not(.keys) :is(main,dialog):has(tbody tr:hover) tr.on:hover{--on:var(--teal);--in:#fff;--lite:#fff;--chip:#fff;--chipin:var(--teal);--done:var(--green)}}
-/* only the marked and the pointed line match, so that long lists stay quick */
-tbody tr:is(.on,:hover,:active) td{background:var(--on,#fff);color:var(--in,inherit)}tbody tr:is(.on,:hover,:active) td :is(.code,.goto){color:var(--lite,#0b7272)}tbody tr:is(.on,:hover,:active) td :is(.what,.under,.none){color:var(--lite,var(--mute))}tbody tr:is(.on,:hover,:active) td .goto{color:var(--lite,var(--teal))}
-tbody tr:is(.on,:hover,:active) td .q.t{background:var(--chip,var(--teal));color:var(--chipin,#fff)}tbody tr:is(.on,:hover,:active) td .q.g{background:var(--chip,var(--green));color:var(--done,#fff)}
-tbody tr:is(.on,:hover,:active) td .btn:not(.red,.white,.dark,.danger){background:var(--chip,var(--teal));border-color:var(--chip,var(--teal));color:var(--chipin,#fff)}tbody tr:is(.on,:hover,:active) td .btn:focus-visible{outline-color:var(--lite,var(--teal))}
+/* only the marked line matches, so that long lists stay quick */
+tbody tr:is(.on,.tap:active) td{background:var(--on,#fff);color:var(--in,inherit)}tbody tr:is(.on,.tap:active) td :is(.code,.goto){color:var(--lite,#0b7272)}tbody tr:is(.on,.tap:active) td :is(.what,.under,.none){color:var(--lite,var(--mute))}tbody tr:is(.on,.tap:active) td .goto{color:var(--lite,var(--teal))}
+tbody tr:is(.on,.tap:active) td .q.t{background:var(--chip,var(--teal));color:var(--chipin,#fff)}tbody tr:is(.on,.tap:active) td .q.g{background:var(--chip,var(--green));color:var(--done,#fff)}
+tbody tr:is(.on,.tap:active) td .btn:not(.red,.white,.dark,.danger){background:var(--chip,var(--teal));border-color:var(--chip,var(--teal));color:var(--chipin,#fff)}tbody tr:is(.on,.tap:active) td .btn:focus-visible{outline-color:var(--lite,var(--teal))}
+@media(hover:hover){tbody tr:not(.on,:active):hover td{background:#e0f3f1}tbody tr:not(.on,:active):hover .q.l{background:#fff}}
 /* the menus in the same way */
 .menu button[aria-current=true],.menu button:focus-visible{background:var(--teal);border-bottom-color:var(--teal)}.menu button:is([aria-current=true],:focus-visible) :is(b,small){color:#fff}
 .mega button[data-fold]:focus-visible{background:var(--teal);box-shadow:none}.mega button[data-fold]:focus-visible::after{border-color:#fff}
 .menu:has(button:focus-visible) button[aria-current=true]:not(:focus-visible){background:var(--tint2);border-bottom-color:var(--line);box-shadow:inset 5px 0 0 var(--teal)}.menu:has(button:focus-visible) button[aria-current=true]:not(:focus-visible) b{color:var(--deep)}
-@media(hover:hover){:root:not(.keys) .menu:has(button:hover) button:not(:hover):is([aria-current=true],:focus-visible){background:var(--tint2);border-bottom-color:var(--line);box-shadow:inset 5px 0 0 var(--teal)}:root:not(.keys) .menu:has(button:hover) button:not(:hover):is([aria-current=true],:focus-visible) :is(b,small){color:var(--deep)}:root:not(.keys) .menu:has(button:hover) button:not(:hover):focus-visible::after{border-color:var(--teal)}
-:root:not(.keys) .menu button:hover{background:var(--teal);border-bottom-color:var(--teal);box-shadow:none}:root:not(.keys) .menu button:hover :is(b,small){color:#fff}:root:not(.keys) .mega button[data-fold]:hover::after{border-color:#fff}}
+@media(hover:hover){.menu button:not([aria-current=true],:focus-visible):hover{background:var(--tint2)}}
 .mega button[data-fold]:has(+.sub [aria-current=true]):focus-visible{background:var(--teal);box-shadow:none}
 /* the lists of names under a box */
-@media(hover:hover){:root:not(.keys) .combo ul:has(li:hover) li[aria-selected=true]:not(:hover){background:var(--tint2);color:var(--ink)}:root:not(.keys) .combo ul:has(li:hover) li[aria-selected=true]:not(:hover) b{color:#0b7272}
-:root:not(.keys) .combo li[data-i]:hover{background:var(--teal);color:#fff}:root:not(.keys) .combo li[data-i]:hover b{color:#fff}}
+@media(hover:hover){.combo li[data-i]:not([aria-selected=true]):hover{background:var(--tint2)}}
 /* the names over the lists are one line on a computer; where a column is narrow a name of two words may take two lines instead of being cut */
-@media(max-width:1340px){th{white-space:normal;line-height:1.25;vertical-align:middle}}
+@media(max-width:1340px){.scroll{scroll-padding-top:68px}th{white-space:normal;line-height:1.25;vertical-align:middle}}
 @media(min-width:601px) and (max-width:1180px){#rqTable .seller th:not(:first-child){padding-left:3px;padding-right:3px;font-size:13.5px}}
 @media(min-width:1000px) and (max-width:1060px){.side #rqTable .seller th:first-child{width:22%}.side #rqTable .seller th:last-child{width:150px}}
+/* a white band under the names over a list: a marked first line does not run into them */
+th{padding-top:10px!important;padding-bottom:14px!important;box-shadow:inset 0 -4px 0 #fff}

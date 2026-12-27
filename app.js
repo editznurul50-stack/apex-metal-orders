@@ -896,13 +896,11 @@ addEventListener('resize', () => { closeMenu(); if (side()) fitMenus(); }); $('t
 const PAGES = ['tab', 'ord', 'dl', 'rv', 'mas', 'inv', 'rq'], pageLine = e => { const b = e.target.closest?.('#head button'), k = b && PAGES.find(x => b.dataset[x]); return k && `#${k}=${b.dataset[k]}`; };
 const newTab = e => { const p = pageLine(e); if (p) { e.preventDefault(); open(location.pathname + location.search + p, '_blank', 'noopener'); } return !!p; };
 document.addEventListener('mousedown', e => { if (e.button === 1 && pageLine(e)) e.preventDefault(); }); document.addEventListener('auxclick', e => { if (e.button === 1) newTab(e); });
-/* the teal line belongs to the keyboard after a key, and to the mouse as soon as it really moves (a list that scrolls under a resting mouse is no move) */
-{ const keys = document.documentElement.classList; let was = ''; addEventListener('keydown', () => keys.add('keys'), true); addEventListener('pointermove', e => { const now = e.screenX + ',' + e.screenY; if (now !== was) { was = now; keys.remove('keys'); } }, { capture: true, passive: true }); }
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.repeat && user && !document.querySelector('dialog[open]')) newTab(e); });
 function askedPage() { const m = /^#(tab|ord|dl|rv|mas|inv|rq)=(\w+)$/.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search); return document.querySelector(`#head [data-${m[1]}="${m[2]}"]`); }
 document.addEventListener('click', e => {
   if ((e.ctrlKey || e.metaKey) && newTab(e)) return;
-  const l = e.target.closest('tr.line'); if (l) mark(l.closest('#stTable, #rqTable, #winTable').id, !e.target.closest('button'), l);
+  const l = e.target.closest('tbody tr'), list = l?.closest(LISTS + ', #winTable'); if (list) { if (list.id !== 'winTable') onlyIn(list); mark(list.id, !e.target.closest('button') && getSelection().isCollapsed, l); }
   const b = e.target.closest('button, tr.tap'); if (!b) return; const d = b.dataset;
   if (side() && d.menu) { sideMenu(d.menu); if (!e.detail && document.activeElement === b) sideLine().focus(); return; } /* Enter goes into the column */
   if (d.fold !== undefined) { byHover = false; setFold(b, b.getAttribute('aria-expanded') !== 'true'); sideMenu(); return; }
@@ -974,6 +972,7 @@ document.addEventListener('keydown', e => {
 /* Home goes to the first line of the list on the page or in the window, End to the very last one, also when SHOW MORE still hides it. Where a page has two lists, a second press goes on to the other one.
    A box with something in it keeps both keys until its cursor is already at that side */
 const LISTS = '#oeTable, #oeParty, #dlTable, #repView, #hisTable, #opTable, #fgList, #rqTable, #stTable, #pmTable, #maTable, #bkTable, #acTable';
+const onlyIn = box => $$(LISTS).forEach(b => b !== box && b.querySelector('tr.on')?.classList.remove('on')); /* one marked line on the page */
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !['Home', 'End'].includes(e.key) || !user || menuOf) return;
   const t = e.target, end = e.key === 'End', d = $$('dialog[open]').at(-1); if (d && d.id !== 'win' || t.closest('select, textarea')) return;
@@ -983,7 +982,7 @@ document.addEventListener('keydown', e => {
   const all = b => { for (let m; (m = $$('.more', b)).length;) { m.forEach(x => { limits[x.dataset.id] = Infinity; }); render(); } return rows(b); };
   let i = boxes.findIndex(b => b.contains(document.activeElement) && b.querySelector('tr.on')); if (i < 0) i = 0;
   else if (rows(boxes[i]).at(end ? -1 : 0).matches('.on') && !(end && boxes[i].querySelector('.more'))) i = Math.min(Math.max(i + (end ? 1 : -1), 0), boxes.length - 1);
-  const box = boxes[i], to = end ? all(box).at(-1) : rows(box)[0]; boxes.forEach(b => b !== box && b.querySelector('tr.on')?.classList.remove('on')); mark(box.id, true, to);
+  const box = boxes[i], to = end ? all(box).at(-1) : rows(box)[0]; if (!d) onlyIn(box); mark(box.id, true, to);
   if (!end) { $$('.scroll', box).forEach(x => { x.scrollTop = 0; }); if (!d && !i) scrollTo(0, 0); } to.scrollIntoView({ block: 'nearest' });
 });
 /* In the stock report and in the two requisition reports a code that is typed, without going to any box, marks the line of that product at once. Nothing else shows on the screen. Spaces and signs do not count: 101a finds 101 A.
@@ -1021,15 +1020,15 @@ document.addEventListener('keydown', e => {
   if (!line() && !d) { $(id === 'stTable' ? 'stSearch' : 'rqSearch').value = ''; limits.stock = limits.requisition = limits.rqParty = Infinity; draw.inventory(); } /* the search box was hiding it */
   const tr = line(); if (!tr) return; const box = tr.closest('.scroll'); mark(id, true, tr); box.scrollTop = tr.offsetTop - (box.clientHeight - tr.offsetHeight) / 2; tr.scrollIntoView({ block: party ? 'center' : 'nearest' }); /* in the middle of the list */
 });
-/* Up and Down move the marked line, Enter opens it. It also works from the search box of these reports */
+/* Up and Down move the marked line, Enter opens it. It also works from the search box of these reports. In the other lists a line is marked by a click, and from then on Up and Down move it */
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
-  const t = e.target, enter = e.key === 'Enter', d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && 'winTable' : lined(), search = t.matches('#stSearch, #rqSearch'); if (!id) return;
+  const t = e.target, enter = e.key === 'Enter', d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && 'winTable' : lined() || !enter && !menuOf && user && $$(LISTS).find(x => shows(x) && x.querySelector('tr.on'))?.id, search = t.matches('#stSearch, #rqSearch'); if (!id) return;
   if (t.closest('[data-menu], .menu') || (enter && t.closest('button')) || (t.closest('input, select, textarea') && !search)) return;
   if (search) { clearTimeout(pending); draw.inventory(); } /* what was just typed counts at once */
-  let l = $$('tr.line', $(id)), i = l.findIndex(x => x.classList.contains('on')); if (i < 0) return; e.preventDefault();
+  let l = $$('tbody tr', $(id)), i = l.findIndex(x => x.classList.contains('on')); if (i < 0) return; e.preventDefault();
   if (enter) { if (!e.repeat) { l[i].focus({ preventScroll: true }); getSelection().removeAllRanges(); (l[i].querySelector('[data-act=viewRq]') || l[i]).click(); } return; }
-  if (e.key === 'ArrowDown' && i === l.length - 1) { $(id).querySelector('.more')?.click(); l = $$('tr.line', $(id)); }
+  if (e.key === 'ArrowDown' && i === l.length - 1) { $(id).querySelector('.more')?.click(); l = $$('tbody tr', $(id)); }
   const to = l[e.key === 'ArrowDown' ? Math.min(i + 1, l.length - 1) : Math.max(i - 1, 0)]; mark(id, true, to); to.scrollIntoView({ block: 'nearest' });
 });
 $('fgVoucher').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('fgProduct').focus(); } });
