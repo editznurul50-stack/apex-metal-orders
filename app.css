@@ -191,8 +191,8 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 .where{margin:2px 4px 10px;font-size:13px;font-weight:500;color:var(--mute);white-space:pre-wrap}
 /* the main names one under another, joined like the rows of a sheet. Pressing one opens its lines right under it */
 .menu.mega{width:var(--menu,226px);min-width:0;padding:0;border:1.5px solid var(--teal);border-radius:10px}.mega.size{width:max-content!important}.mega.size .sub{display:block!important}
-.mega button{min-height:44px;padding:0 12px 0 22px;border-radius:0;border-bottom:1px solid var(--line)}.mega button::after{display:none}.mega b{flex:1;font-size:14.5px;font-weight:500}
-.mega button[data-fold]{min-height:48px;padding:0 12px;background:#f3fcfa;border-bottom-color:#cfeee8}.mega button[data-fold] b{font-size:15px;font-weight:700;color:var(--deep)}
+.mega button{min-height:44px;padding:0 12px 0 22px;border-radius:0;border-bottom:1px solid var(--line)}.mega button::after{display:none}.mega b{flex:1;font-size:15px;font-weight:500}
+.mega button[data-fold]{min-height:48px;padding:0 12px;background:#f3fcfa;border-bottom-color:#cfeee8}.mega button[data-fold] b{font-size:16.5px;font-weight:700;color:var(--deep)}
 .mega button[data-fold]::after{content:"";display:block;flex:none;width:8px;height:8px;border:solid var(--teal);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
 .mega button[data-fold]:is(:hover,:focus-visible){background:#e0f6f1}
 .mega button[data-fold][aria-expanded=true]{background:#c8ede6;border-bottom-color:#a9dfd5}.mega button[data-fold][aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
@@ -214,8 +214,8 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 /* on a computer: the managers of the chosen name in a column at the left, with the lines of the one that is open, and the page at the right */
 .side .menu{left:14px;top:100%;width:var(--menu,226px);min-width:0;max-width:none;height:calc(100vh - var(--head,0px) - 14px);padding:0 0 8px;border:1.5px solid var(--line);border-radius:12px;box-shadow:0 1px 3px #004d4d0f;overscroll-behavior:contain}
 .side .freeze .tabs{padding-left:0}.side main{margin-left:calc(var(--menu,226px) + 14px)}
-.side .menu button{--row:clamp(28px,(100vh - var(--head,0px) - 28px)/9,44px);min-height:var(--row);padding:0 12px 0 22px;border-radius:0;border-bottom:1px solid #e6f6f3}.side .menu b{flex:1;font-size:14px;font-weight:500;white-space:nowrap}
-.side .mega button[data-fold]{min-height:var(--row);padding:0 12px}.side .mega button[data-fold] b{font-size:14.5px;font-weight:700}
+.side .menu button{--row:clamp(28px,(100vh - var(--head,0px) - 28px)/9,44px);min-height:var(--row);padding:0 12px 0 22px;border-radius:0;border-bottom:1px solid #e6f6f3}.side .menu b{flex:1;font-size:15px;font-weight:500;white-space:nowrap}
+.side .mega button[data-fold]{min-height:var(--row);padding:0 12px}.side .mega button[data-fold] b{font-size:16.5px;font-weight:700}
 .side .menu button[aria-current=true]{background:var(--teal);border-bottom-color:var(--teal)}.side .menu button[aria-current=true] b{color:#fff}.side .menu button:not([data-fold])::after{display:none}
 /* a closed manager that holds the open page */
 .mega button[aria-expanded=false]:has(+.sub [aria-current=true]){box-shadow:inset 5px 0 0 var(--teal);background:#e0f6f1}.mega button[aria-expanded=false]:has(+.sub [aria-current=true]):focus-visible{box-shadow:inset 5px 0 0 var(--teal),inset 0 0 0 2px var(--teal)}
