@@ -102,7 +102,7 @@ select.in option::checkmark{color:inherit}
 .code{color:#0b7272}
 dialog.side{position:fixed;max-width:none;inset:0 0 0 auto;margin:0;width:min(460px,100vw);height:100dvh;max-height:none;border-radius:20px 0 0 20px;padding:0}
 dialog.side::backdrop{background:#02201f66}
-.side form{display:flex;flex-direction:column;min-height:100%;padding:22px}.side .head{flex-wrap:nowrap;padding-bottom:16px;border-bottom:1px solid var(--line)}.side h2{font-size:18px}
+.side form{display:flex;flex-direction:column;min-height:100%;padding:22px}.side .head{flex-wrap:nowrap;padding-bottom:16px;border-bottom:1px solid var(--line)}dialog.side h2{font-size:18px}
 .side .foot{margin-top:auto;padding-top:22px}.side .foot .btn{padding:0 10px}
 .x{flex:none;width:40px;height:40px;border:0;border-radius:11px;background:var(--tint2);color:var(--teal);cursor:pointer;position:relative}.x::before,.x::after{content:"";position:absolute;left:12px;top:19px;width:16px;height:2px;border-radius:2px;background:currentColor;transform:rotate(45deg)}.x::after{transform:rotate(-45deg)}.x:hover{background:var(--teal);color:#fff}
 @media(max-width:600px){dialog.side{border-radius:0}#maTable td .row{gap:5px}#maTable th,#maTable td{padding:9px 8px;font-size:13.5px}#maTable .btn{padding:0 10px}}
@@ -226,3 +226,7 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 /* what is below the screen is laid out when it comes into sight, so that a long page opens at once */
 :root:not(.exact) :is(.group.seller:nth-of-type(n+3),#oeSum){content-visibility:auto;contain-intrinsic-size:auto 560px}
 @media(max-width:1050px){.side #hisTable :is(th,td){padding:9px 4px}}
+/* the name of the open page is written large; the names of the parts inside a page are smaller */
+main h2{font-size:26px;font-weight:800;letter-spacing:-.01em;line-height:1.2;border-left-width:6px;padding-left:12px}main :is(h2.mt,h2.part){font-size:18px;font-weight:700;letter-spacing:0;border-left-width:4px;padding-left:10px}
+@media(max-width:600px){main h2{font-size:22px}}
+.side main .head{flex-wrap:wrap}
