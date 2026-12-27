@@ -230,3 +230,5 @@ tbody tr.on td,tbody tr.on.tap:hover td{background:#c4ece6;-webkit-text-stroke:.
 main h2{font-size:26px;font-weight:800;letter-spacing:-.01em;line-height:1.2;border-left-width:6px;padding-left:12px}main :is(h2.mt,h2.part){font-size:18px;font-weight:700;letter-spacing:0;border-left-width:4px;padding-left:10px}
 @media(max-width:600px){main h2{font-size:22px}}
 .side main .head{flex-wrap:wrap}
+/* the lines under a manager are lower than the managers; on a phone they stay high for the finger */
+.side .mega .sub button{min-height:max(26px,calc(var(--row)*.72))}@media(hover:hover){:root:not(.phone):not(.side) .mega .sub button{min-height:34px}}
