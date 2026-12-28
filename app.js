@@ -742,9 +742,10 @@ const reports = {
     return { n: rows.length, title: w.many.toUpperCase(), file: w.many, info: `${stamp()} | Total: ${num(rows.length)}${text ? ` | Search: ${text}` : ''}`, parts: [{ name: w.many, cols, sections: [{ rows: rows.map(line) }] }] };
   }
 };
-/* on paper a requisition has an empty column at the end to write in: as wide as the requisition; the product name gives way for it */
+/* on paper a requisition has an empty column at the end to write in; the other columns are only as wide as their longest text (reports.js, fit), the product name as the longest name of all products */
 function withComments(rep) {
-  rep.parts.forEach(p => { const w = p.cols.at(-1).w; p.cols.find(c => c.h === 'Product Name').w -= 10; p.cols.push(C('Comments', w)); p.sections.forEach(s => { s.rows.forEach(r => r.push('')); s.total?.push(''); }); });
+  rep.fit = true;
+  rep.parts.forEach(p => { p.cols.find(c => c.h === 'Product Name').room = view().products.map(x => x.name); p.cols.push({ ...C('Comments', 0), fixed: p.cols[0].h === 'SL' ? 25.5 : 27 }); p.sections.forEach(s => { s.rows.forEach(r => r.push('')); s.total?.push(''); }); });
 }
 async function output(kind, name, b) {
   const rep = reports[name](); if (!rep.n) return toast('There is nothing to export.', true); rep.file += '_' + today(); b.disabled = true; if (name === 'requisition' && kind !== 'xlsx') withComments(rep);

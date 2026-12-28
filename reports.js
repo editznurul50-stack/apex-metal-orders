@@ -57,6 +57,21 @@ window.Reports = (() => {
     return { logo, band };
   })().catch(() => { art = null; return null; });
 
+  /* every column as wide as its longest text, so that nothing stands on two lines: the letters get a little smaller until all columns fit the width of the page (mm).
+     What is left over goes to the numbers, never to the name. measure(text, bold, points) gives mm */
+  function fit(rep, width, measure) {
+    const EDGE = 1.6, longest = (l, bold) => l.reduce((m, v) => Math.max(m, measure(show(v), bold, 10)), 0) / 10; /* per point of size */
+    const parts = rep.parts.map(p => p.cols.map((c, i) => ({ c, head: longest([c.h], true), body: c.fixed ? 0 : Math.max(longest([...p.sections.flatMap(s => s.rows.map(r => r[i])), ...(c.room || [])], c.a === 'c'), longest(p.sections.filter(sums).map(s => s.total[i]), true)) })));
+    for (let body = 9; body >= 6.5; body = +(body - .1).toFixed(1)) for (const head of [body, body - .5, body - 1]) {
+      const need = parts.map(l => l.map(x => x.c.fixed || Math.max(x.head * head, x.body * body) + EDGE + (x.c.a === 'c' ? 0 : 1))), free = need.map(l => width - l.reduce((a, b) => a + b, 0)); if (free.some(f => f < 0)) continue;
+      parts.forEach((l, k) => { const n = l.filter(x => x.c.a === 'c').length; l.forEach((x, i) => { x.c.w = need[k][i] + (x.c.a === 'c' ? free[k] / n : 0); }); });
+      return { body, head };
+    }
+    /* a name too long for one line even in small letters: it gets what the others leave and wraps */
+    parts.forEach(l => { l.forEach(x => { x.c.w = x.c.fixed || Math.max(x.head, x.c.room ? 0 : x.body) * 7 + EDGE; }); const n = l.find(x => x.c.room), rest = width - l.reduce((t, x) => t + (x === n ? 0 : x.c.w), 0); n.c.w = Math.max(30, rest); });
+    return { body: 7, head: 7, wrap: true };
+  }
+
   async function pdf(rep) {
     await load('vendor/jspdf.umd.min.js'); await load('vendor/jspdf.plugin.autotable.min.js');
     const doc = new window.jspdf.jsPDF({ orientation: rep.landscape ? 'l' : 'p', unit: 'mm', format: 'a4', compress: true }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 8;
@@ -73,18 +88,20 @@ window.Reports = (() => {
       y += 19;
     }
     const base = { theme: 'grid', margin: { left: M, right: M, top: 10, bottom: 13 }, tableWidth: W - 2 * M };
-    const bar = (text, rgb) => { if (y > H - 40) { doc.addPage(); y = 10; } doc.autoTable({ ...base, body: [[text]], startY: y, styles: { fillColor: rgb, textColor: 255, fontStyle: 'bold', fontSize: 10.5, cellPadding: 2.6, lineWidth: 0 } }); y = doc.lastAutoTable.finalY; };
+    const bar = (text, rgb) => { if (y > H - 40) { doc.addPage(); y = 10; } const w = rep.fit ? doc.setFont('helvetica', 'bold').setFontSize(10.5).getTextWidth(text) : 0, room = W - 2 * M - 6; doc.autoTable({ ...base, body: [[text]], startY: y, styles: { fillColor: rgb, textColor: 255, fontStyle: 'bold', fontSize: w > room ? Math.max(6, 10.5 * room / w) : 10.5, cellPadding: 2.6, lineWidth: 0 } }); y = doc.lastAutoTable.finalY; };
+    const size = rep.fit ? fit(rep, W - 2 * M, (t, bold, pt) => doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(pt).getTextWidth(t)) : { body: 9, head: 9 };
+    const slim = left => rep.fit ? { cellPadding: { top: 2, bottom: 2, left, right: .5 }, ...(size.wrap ? {} : { overflow: 'visible' }) } : {};
     for (const p of rep.parts) {
       const tw = p.cols.reduce((t, c) => t + (c.w || 14), 0), ha = { l: 'left', c: 'center', r: 'right' };
-      const columnStyles = Object.fromEntries(p.cols.map((c, i) => [i, { halign: ha[c.a || 'l'], cellWidth: (W - 2 * M) * (c.w || 14) / tw }]));
+      const columnStyles = Object.fromEntries(p.cols.map((c, i) => [i, { halign: ha[c.a || 'l'], cellWidth: (W - 2 * M) * (c.w || 14) / tw, ...slim(c.a === 'c' ? .5 : 1.5) }]));
       if (p.heading) { if (y > H - 60) { doc.addPage(); y = 10; } bar(p.heading, [0, 77, 77]); }
       p.sections.forEach(s => {
         if (s.bars && y > 30 && y + s.bars.length * 9 + 24 > H - 13) { doc.addPage(); y = 10; } /* a name never stays alone at the foot of a page */
         (s.bars || []).forEach((b, i) => bar(b, i || s.bars.length === 1 ? [0, 110, 110] : [0, 128, 128]));
         const rows = s.rows.map(r => r.map(show)), last = sums(s) ? rows.push(s.total.map(show)) - 1 : -1;
         doc.autoTable({ ...base, head: [p.cols.map(c => c.h)], body: rows, startY: y, columnStyles,
-          styles: { fontSize: 9, cellPadding: 2, lineWidth: .2, lineColor: [180, 220, 220], valign: 'middle', textColor: [18, 48, 47], overflow: 'linebreak' },
-          headStyles: { fillColor: [0, 128, 128], textColor: 255, fontStyle: 'bold', halign: 'center' }, alternateRowStyles: { fillColor: [246, 253, 251] },
+          styles: { fontSize: size.body, cellPadding: 2, lineWidth: .2, lineColor: [180, 220, 220], valign: 'middle', textColor: [18, 48, 47], overflow: 'linebreak' },
+          headStyles: { fillColor: [0, 128, 128], textColor: 255, fontStyle: 'bold', halign: 'center', fontSize: size.head, ...slim(.5) }, alternateRowStyles: { fillColor: [246, 253, 251] },
           didParseCell: d => { if (d.section === 'body' && d.row.index === last) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = [204, 251, 241]; } else if (d.section === 'body') { const t = tone(p.cols[d.column.index], s.rows[d.row.index][d.column.index]); if (t) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.textColor = rgb(t[0]); d.cell.styles.fillColor = rgb(t[1]); } } } });
         y = doc.lastAutoTable.finalY + 4;
       });
@@ -100,13 +117,19 @@ window.Reports = (() => {
   addEventListener('afterprint', () => { clearTimeout(tidy); tidy = setTimeout(clear, 500); });
   async function print(rep) {
     clearTimeout(tidy); clear();
-    const esc = v => show(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), box = document.createElement('div'); box.id = 'paper'; if (rep.landscape) box.className = 'land';
+    const esc = v => show(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), box = document.createElement('div'); box.id = 'paper'; box.className = `${rep.landscape ? 'land' : ''}${rep.fit ? ' fit' : ''}`;
     const PAINT = { B91C1C: 'late', '92400E': 'both', '047857': 'done' };
     const cells = (p, r, total) => r.map((v, i) => { const t = !total && tone(p.cols[i], v); return `<td class="${p.cols[i].a || 'l'}${t ? ' ' + PAINT[t[0]] : ''}">${esc(v)}</td>`; }).join('');
     /* the names over a list, with the name of its party, come again on every sheet */
     const table = (p, s) => `<table><colgroup>${p.cols.map(() => '<col>').join('')}</colgroup><thead>${(s.bars || []).map((b, i) => `<tr><th class="bar${i || s.bars.length === 1 ? '' : ' first'}" colspan="${p.cols.length}">${esc(b)}</th></tr>`).join('')}<tr>${p.cols.map(c => `<th>${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${cells(p, r)}</tr>`).join('')}${sums(s) ? `<tr class="sum">${cells(p, s.total, true)}</tr>` : ''}</tbody></table>`;
     box.innerHTML = `<div class="band"><img src="logo-white.svg" alt="APEX METAL INDUSTRIES"><b>${esc(rep.title)}</b></div>${rep.info ? `<p class="info">${esc(rep.info)}</p>` : ''}${rep.tiles ? `<div class="facts">${rep.tiles.map(([a, b]) => `<div><small>${esc(a)}</small><b>${esc(b)}</b></div>`).join('')}</div>` : ''}`
       + rep.parts.map(p => `${p.heading ? `<h3>${esc(p.heading)}</h3>` : ''}${p.sections.map(s => table(p, s)).join('')}${p.grand ? `<h3>${esc(p.grand)}</h3>` : ''}`).join('');
+    if (rep.fit) {
+      const fam = `Inter,"Noto Sans Bengali","Nirmala UI",sans-serif`, x = document.createElement('canvas').getContext('2d'); await Promise.all([500, 700].map(w => document.fonts.load(`${w} 40px Inter`))).catch(() => {});
+      const measure = (t, bold, pt) => { x.font = `${bold ? 700 : 500} 100px ${fam}`; return x.measureText(t).width / 100 * pt * 25.4 / 72; }, size = fit(rep, 193.4, measure);
+      box.querySelectorAll('.bar').forEach(b => { const w = measure(b.textContent, true, 10); if (w > 188) b.style.fontSize = Math.max(6, 1880 / w) + 'pt'; }); /* a long party name stays on one line too */
+      box.style.setProperty('--body', size.body + 'pt'); box.style.setProperty('--head', size.head + 'pt'); if (size.wrap) box.classList.remove('fit');
+    }
     let at = 0; const all = box.querySelectorAll('table'); rep.parts.forEach(p => { const w = p.cols.reduce((t, c) => t + (c.w || 14), 0); p.sections.forEach(() => all[at++].querySelectorAll('col').forEach((c, i) => { c.style.width = (p.cols[i].w || 14) / w * 100 + '%'; })); });
     name = document.title; document.body.append(box); await box.querySelector('img').decode().catch(() => {});
     document.title = own = rep.file; document.documentElement.classList.add('printing'); window.print();
