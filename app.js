@@ -742,8 +742,12 @@ const reports = {
     return { n: rows.length, title: w.many.toUpperCase(), file: w.many, info: `${stamp()} | Total: ${num(rows.length)}${text ? ` | Search: ${text}` : ''}`, parts: [{ name: w.many, cols, sections: [{ rows: rows.map(line) }] }] };
   }
 };
+/* on paper a requisition has an empty column at the end to write in: as wide as the requisition; the product name gives way for it */
+function withComments(rep) {
+  rep.parts.forEach(p => { const w = p.cols.at(-1).w; p.cols.find(c => c.h === 'Product Name').w -= 10; p.cols.push(C('Comments', w)); p.sections.forEach(s => { s.rows.forEach(r => r.push('')); s.total?.push(''); }); });
+}
 async function output(kind, name, b) {
-  const rep = reports[name](); if (!rep.n) return toast('There is nothing to export.', true); rep.file += '_' + today(); b.disabled = true;
+  const rep = reports[name](); if (!rep.n) return toast('There is nothing to export.', true); rep.file += '_' + today(); b.disabled = true; if (name === 'requisition' && kind !== 'xlsx') withComments(rep);
   if (kind === 'print' && window.ApexPhone) { kind = 'pdf'; toast('The PDF is being saved. Press OPEN, then print it from there.'); } /* the Android app cannot print by itself */
   try { if (kind === 'pdf' && /[^\u0000-\u024f\u2010-\u2026]/.test(JSON.stringify(rep.parts))) toast('Bangla letters do not print in the PDF. Use EXCEL for those.', true); await Reports[kind](rep); } catch (e) { toast(why(e), true); } finally { b.disabled = false; }
 }
