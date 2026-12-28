@@ -1,4 +1,4 @@
-/* Excel and PDF output. A report is {title, file, info, landscape, plain, tiles:[[label,value]], parts:[{name, heading, cols:[{h,w,a}], sections:[{bars,rows,total}], grand}]} */
+/* Excel, PDF and printed output. A report is {title, file, info, landscape, plain, tiles:[[label,value]], parts:[{name, heading, cols:[{h,w,a}], sections:[{bars,rows,total}], grand}]} */
 window.Reports = (() => {
   const loaded = {};
   const load = src => window.APEX_ONE_FILE ? null : loaded[src] ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete loaded[src]; s.remove(); no(new Error('Could not load the export tool. Check the internet.')); }; document.head.append(s); });
@@ -19,6 +19,7 @@ window.Reports = (() => {
   /* the same commas as the page, such as 1,73,668 */
   const commas = v => { const a = Math.abs(v), n = Math.min(4, (String(v).split('.')[1] || '').length), part = n ? '.' + '0'.repeat(n) : ''; return (a >= 1e7 ? '##\\,##\\,##\\,##0' : a >= 1e5 ? '##\\,##\\,##0' : '#,##0') + part; };
   const sums = s => s.total && !(s.bars && s.rows.length === 1); /* a group of one line needs no subtotal */
+  const show = v => typeof v === 'number' ? v.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : String(v ?? '');
   const rgb = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
 
   async function xlsx(rep) {
@@ -59,7 +60,6 @@ window.Reports = (() => {
   async function pdf(rep) {
     await load('vendor/jspdf.umd.min.js'); await load('vendor/jspdf.plugin.autotable.min.js');
     const doc = new window.jspdf.jsPDF({ orientation: rep.landscape ? 'l' : 'p', unit: 'mm', format: 'a4', compress: true }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 8;
-    const show = v => typeof v === 'number' ? v.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : String(v ?? '');
     const top = await looks(), B = 24; doc.setProperties({ title: 'APEX METAL INDUSTRIES - ' + rep.title });
     doc.setFillColor(0, 128, 128).rect(0, 0, W, B, 'F');
     if (top) doc.addImage(top.band, 'JPEG', 0, 0, W, B).addImage(top.logo, 'PNG', M, 4, 68.3, 16);
@@ -95,5 +95,21 @@ window.Reports = (() => {
     for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8.5).setTextColor(90).setFont('helvetica', 'normal').text(`Page ${i} of ${n}`, W - M, H - 5, { align: 'right' }); }
     save(doc.output('blob'), 'application/pdf', rep.file + '.pdf');
   }
-  return { xlsx, pdf, save, excel };
+  /* straight to the printer: the report is laid out like the PDF in a part of the page that only the printer sees (#paper), and the browser's print window opens */
+  let tidy, name, own; const clear = () => { if (name === undefined) return; if (document.title === own) document.title = name; name = undefined; document.documentElement.classList.remove('printing'); document.getElementById('paper')?.remove(); };
+  addEventListener('afterprint', () => { clearTimeout(tidy); tidy = setTimeout(clear, 500); });
+  async function print(rep) {
+    clearTimeout(tidy); clear();
+    const esc = v => show(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), box = document.createElement('div'); box.id = 'paper'; if (rep.landscape) box.className = 'land';
+    const PAINT = { B91C1C: 'late', '92400E': 'both', '047857': 'done' };
+    const cells = (p, r, total) => r.map((v, i) => { const t = !total && tone(p.cols[i], v); return `<td class="${p.cols[i].a || 'l'}${t ? ' ' + PAINT[t[0]] : ''}">${esc(v)}</td>`; }).join('');
+    /* the names over a list, with the name of its party, come again on every sheet */
+    const table = (p, s) => `<table><colgroup>${p.cols.map(() => '<col>').join('')}</colgroup><thead>${(s.bars || []).map((b, i) => `<tr><th class="bar${i || s.bars.length === 1 ? '' : ' first'}" colspan="${p.cols.length}">${esc(b)}</th></tr>`).join('')}<tr>${p.cols.map(c => `<th>${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${cells(p, r)}</tr>`).join('')}${sums(s) ? `<tr class="sum">${cells(p, s.total, true)}</tr>` : ''}</tbody></table>`;
+    box.innerHTML = `<div class="band"><img src="logo-white.svg" alt="APEX METAL INDUSTRIES"><b>${esc(rep.title)}</b></div>${rep.info ? `<p class="info">${esc(rep.info)}</p>` : ''}${rep.tiles ? `<div class="facts">${rep.tiles.map(([a, b]) => `<div><small>${esc(a)}</small><b>${esc(b)}</b></div>`).join('')}</div>` : ''}`
+      + rep.parts.map(p => `${p.heading ? `<h3>${esc(p.heading)}</h3>` : ''}${p.sections.map(s => table(p, s)).join('')}${p.grand ? `<h3>${esc(p.grand)}</h3>` : ''}`).join('');
+    let at = 0; const all = box.querySelectorAll('table'); rep.parts.forEach(p => { const w = p.cols.reduce((t, c) => t + (c.w || 14), 0); p.sections.forEach(() => all[at++].querySelectorAll('col').forEach((c, i) => { c.style.width = (p.cols[i].w || 14) / w * 100 + '%'; })); });
+    name = document.title; document.body.append(box); await box.querySelector('img').decode().catch(() => {});
+    document.title = own = rep.file; document.documentElement.classList.add('printing'); window.print();
+  }
+  return { xlsx, pdf, print, save, excel };
 })();

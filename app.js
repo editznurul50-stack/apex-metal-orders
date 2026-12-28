@@ -325,7 +325,7 @@ function backWin() { const b = win?.back; if (!b) return shutWin(); limits.win =
 const draw = {
   order() {
     const edit = ord === 'edit', look = edit ? 'EDIT' : 'VIEW'; $('ordEntry').hidden = ord !== 'entry'; $('ordList').hidden = ord === 'entry'; $('orderDateShow').textContent = $('orderDate').value ? 'Selected Date: ' + dmy($('orderDate').value) : ''; drawCart(); if (ord === 'entry') return orderInfo();
-    $('oeTitle').textContent = edit ? 'Edit Order' : 'Order List'; $('oeSum').hidden = edit; $$('.xl, .pdf', $('ordList')).forEach(b => b.hidden = edit);
+    $('oeTitle').textContent = edit ? 'Edit Order' : 'Order List'; $('oeSum').hidden = edit; $$('.xl, .pdf, .prn', $('ordList')).forEach(b => b.hidden = edit);
     const cur = $('oeMarketer').value; $('oeMarketer').innerHTML = '<option value="">All Marketers</option>' + view().marketers.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join(''); $('oeMarketer').value = cur; if ($('oeMarketer').selectedIndex < 0) $('oeMarketer').value = '';
     $('oeRange').hidden = $('oeDate').value !== 'range';
     const r = rowsOf.orders();
@@ -338,7 +338,7 @@ const draw = {
   delivery() {
     $('fDelivery').hidden = dl !== 'entry'; $('dlList').hidden = dl === 'entry'; if (dl === 'entry') return pendingProducts();
     const edit = dl === 'edit', pend = dl !== 'completed', all = deliveries(), g = all.flatMap(m => m.list), n = limits.delivery || 40;
-    $('dlTitle').textContent = { pending: 'Pending Delivery', completed: 'Completed Delivery', edit: 'Edit Delivery' }[dl]; $$('.xl, .pdf', $('dlList')).forEach(b => b.hidden = edit);
+    $('dlTitle').textContent = { pending: 'Pending Delivery', completed: 'Completed Delivery', edit: 'Edit Delivery' }[dl]; $$('.xl, .pdf, .prn', $('dlList')).forEach(b => b.hidden = edit);
     $('dlCount').textContent = `${many(g.length, 'Order')}, ${many(sum(g, b => b.rows.length), 'Product')}`; $('dlTable').dataset.kind = pend ? 'pending' : dl;
     const cols = [['Party Name', 'l', b => `<b>${esc(b.party)}</b><small class="under">${dmy(b.date)}<br>Products: ${items(b)}</small>`], ['Order Date', 'c', b => dmy(b.date), 'nw'], ['Products', 'c', b => q2(items(b))], ['Order Qty', 'c', b => q(b.qty, 't')], ['Del Qty', 'c', b => q(b.del, pend ? 'l' : 'g')], ...(pend ? [['Pend Qty', 'c', b => q(b.pend, 'p')]] : []), ['Last Delivery', 'c', b => dmy(b.last) || none, 'nw'], ['Action', 'c', b => btn(edit ? 'EDIT' : 'VIEW', 'viewDelivery', b.key)]];
     $('dlTable').innerHTML = all.slice(0, n).map(m => `<div class="group seller"><div class="gh"><div><small>Marketer</small><h3>${esc(m.marketer)}</h3></div><div class="sums"><span><small>Orders</small><b>${num(m.list.length)}</b></span><span><small>Delivered</small><b>${num(m.del)}</b></span>${pend ? `<span><small>Pending Qty</small><b>${num(m.pend)}</b></span>` : ''}</div></div>${table('dl:' + dl + m.id, cols, m.list, '')}</div>`).join('') + (all.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="delivery">SHOW MORE (${num(all.length - n)} left)</button>` : '') || `<p class="empty">${edit ? 'No orders here.' : `No ${dl} deliveries here.`}</p>`;
@@ -364,7 +364,7 @@ const draw = {
       const marked = at.fcTable && $$('tr.line', $('fcTable')).find(x => x.dataset.n === at.fcTable); if (marked) mark('fcTable', held, marked);
     }
     if (edit || inv === 'receives') {
-      const r = rowsOf.receive(), g = vouchers(r); $('fgTitle').textContent = edit ? 'Edit Receive' : 'Product Receive List'; $$('.xl, .pdf', $('inv-receives')).forEach(b => b.hidden = edit); $('fgCount').textContent = `${many(g.length, 'Voucher')}, ${many(r.length, 'Product')}`;
+      const r = rowsOf.receive(), g = vouchers(r); $('fgTitle').textContent = edit ? 'Edit Receive' : 'Product Receive List'; $$('.xl, .pdf, .prn', $('inv-receives')).forEach(b => b.hidden = edit); $('fgCount').textContent = `${many(g.length, 'Voucher')}, ${many(r.length, 'Product')}`;
       $('fgList').innerHTML = table('receive', [['Date', 'l', v => dmy(v.date), 'nw'], ['Voucher No', 'l', v => `<b>${esc(v.no)}</b><small class="under">Products: ${items(v)}</small>`], ['Products', 'c', v => q2(items(v))], ['Total Qty', 'c', v => q(v.qty, 't')], ['Action', 'c', v => `<div class="row">${btn(edit ? 'EDIT' : 'VIEW', 'viewVoucher', v.key)}${edit ? btn('DELETE', 'delVoucher', v.key, 'red') : ''}</div>`]], g, 'No finish goods here.');
       $('fgTotal').innerHTML = `<span>Total Vouchers: ${num(g.length)}</span><span>Total Received Qty: <b>${num(sum(r, x => x.qty))}</b></span>`;
     }
@@ -744,6 +744,7 @@ const reports = {
 };
 async function output(kind, name, b) {
   const rep = reports[name](); if (!rep.n) return toast('There is nothing to export.', true); rep.file += '_' + today(); b.disabled = true;
+  if (kind === 'print' && window.ApexPhone) { kind = 'pdf'; toast('The PDF is being saved. Press OPEN, then print it from there.'); } /* the Android app cannot print by itself */
   try { if (kind === 'pdf' && /[^\u0000-\u024f\u2010-\u2026]/.test(JSON.stringify(rep.parts))) toast('Bangla letters do not print in the PDF. Use EXCEL for those.', true); await Reports[kind](rep); } catch (e) { toast(why(e), true); } finally { b.disabled = false; }
 }
 
@@ -926,7 +927,7 @@ document.addEventListener('click', e => {
   else if (d.mas) go(() => { tab = 'master'; showMas(d.mas); at.maTable = ''; });
   else if (d.dl) go(() => { tab = 'delivery'; showDl(d.dl); });
   else if (d.rq) go(() => { tab = 'inventory'; inv = 'requisition'; showRq(d.rq); at.rqTable = ''; }), mark('rqTable', true);
-  else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.act) act[d.act](d.id);
+  else if (d.xls) output('xlsx', d.xls, b); else if (d.pdf) output('pdf', d.pdf, b); else if (d.print) output('print', d.print, b); else if (d.act) act[d.act](d.id);
 });
 /* after a save in one of these lists it goes back to how it was: search box empty, full list, from the top */
 function home() {

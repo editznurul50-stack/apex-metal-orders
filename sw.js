@@ -2,7 +2,7 @@
 /* Keeps the app's own files on the phone or computer, so that it opens at once and does not wait for the internet.
    Only the files of this website are kept, never business data: that always comes fresh from the database.
    Each time the app opens, the newest version is fetched in the background; it is used from the next opening or after REFRESH. */
-const BOX = 'apex-files-1', HOME = new URL('./', location).href, MORE = ['vendor/inter.woff2', 'vendor/excel.svg', 'vendor/pdf.svg'];
+const BOX = 'apex-files-1', HOME = new URL('./', location).href, MORE = ['vendor/inter.woff2', 'vendor/excel.svg', 'vendor/pdf.svg', 'vendor/print.svg'];
 const version = url => new URL(url).searchParams.get('v');
 const files = html => [...html.matchAll(/(?:src|href)="([\w./-]+\.(?:js|css|svg)(?:\?v=\w+)?)"/g)].map(m => new URL(m[1], HOME).href);
 

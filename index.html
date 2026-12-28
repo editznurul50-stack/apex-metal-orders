@@ -10,9 +10,9 @@
 <title>APEX Metal Industries</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://kkdvbwsoqkfrgbwdxeyg.supabase.co" crossorigin>
-<link rel="stylesheet" href="app.css?v=a1782fae04">
+<link rel="stylesheet" href="app.css?v=3e33df5c01">
 <link rel="stylesheet" href="phone.css?v=c6261f7299">
-<meta name="files" content="c1fecf6d16">
+<meta name="files" content="8f31ceb566">
 <script src="config.js?v=043fe64b68"></script>
 <script src="start.js?v=260518ca73"></script>
 </head>
@@ -87,7 +87,7 @@
     </form>
   </div>
     <div class="card" id="ordList">
-      <div class="head"><h2 id="oeTitle">Order List</h2><div class="row"><span id="oeCount" class="tag"></span><button class="btn xl" data-xls="orders">EXCEL</button><button class="btn pdf" data-pdf="orders">PDF</button></div></div>
+      <div class="head"><h2 id="oeTitle">Order List</h2><div class="row"><span id="oeCount" class="tag"></span><button class="btn xl" data-xls="orders">EXCEL</button><button class="btn pdf" data-pdf="orders">PDF</button><button class="btn prn" data-print="orders">PRINT</button></div></div>
       <div class="filters"><input id="oeSearch" class="in grow" type="search" placeholder="Search Party / Product / Marketer" aria-label="Search orders" data-f="order"><select id="oeMarketer" class="in" aria-label="Marketer" data-f="order"></select><select id="oeDate" class="in" aria-label="Dates" data-f="order"><option value="all">All Dates</option><option value="range">Date Range</option></select><select id="oeSort" class="in" aria-label="Sort" data-f="order"><option value="new">Newest First</option><option value="old">Oldest First</option><option value="party">Party A-Z</option><option value="qty">Qty High-Low</option><option value="value">Value High-Low</option></select><button class="btn sm dark" data-act="clearOe">CLEAR FILTER</button>
       <span id="oeRange" class="row" hidden><b class="lbl">From</b><input type="date" id="oeFrom" class="in auto" aria-label="From" data-f="order"><b class="lbl">To</b><input type="date" id="oeTo" class="in auto" aria-label="To" data-f="order"></span></div>
       <div id="oeTable"></div><div id="oeTotal" class="total"></div>
@@ -108,7 +108,7 @@
       <p class="err" role="alert"></p>
     </form>
     <div class="card" id="dlList">
-      <div class="head"><h2 id="dlTitle"></h2><div class="row"><span id="dlCount" class="tag"></span><button class="btn xl" data-xls="delivery">EXCEL</button><button class="btn pdf" data-pdf="delivery">PDF</button></div></div>
+      <div class="head"><h2 id="dlTitle"></h2><div class="row"><span id="dlCount" class="tag"></span><button class="btn xl" data-xls="delivery">EXCEL</button><button class="btn pdf" data-pdf="delivery">PDF</button><button class="btn prn" data-print="delivery">PRINT</button></div></div>
       <div class="filters"><input id="dlSearch" class="in grow" type="search" placeholder="Search Party / Marketer / Code / Product Name" aria-label="Search deliveries" data-f="delivery"><button class="btn sm dark" data-act="clearDl">CLEAR</button></div>
       <div id="dlTable"></div>
     </div>
@@ -116,13 +116,13 @@
 
 <section id="tab-report" hidden>
   <div class="card"><h2 id="repTitle"></h2><div class="g2 mt"><label>Marketer Name<span class="combo"><input id="rMarketer" class="in" placeholder="All marketers"></span></label><label>Party Name<span class="combo"><input id="rParty" class="in" placeholder="All parties"></span></label></div>
-  <div class="row mt"><span class="grow"></span><button class="btn sm dark" data-act="clearRep">CLEAR FILTER</button><button class="btn xl" data-xls="report">EXCEL</button><button class="btn pdf" data-pdf="report">PDF</button></div></div>
+  <div class="row mt"><span class="grow"></span><button class="btn sm dark" data-act="clearRep">CLEAR FILTER</button><button class="btn xl" data-xls="report">EXCEL</button><button class="btn pdf" data-pdf="report">PDF</button><button class="btn prn" data-print="report">PRINT</button></div></div>
   <div id="repView"></div>
 </section>
 
 <section id="tab-history" hidden>
   <div class="card"><div class="g2"><label>Marketer Name<span class="combo"><input id="hMarketer" class="in" placeholder="All marketers"></span></label><label>Party Name<span class="combo"><input id="hParty" class="in" placeholder="All parties"></span></label></div>
-  <div class="row mt"><button class="btn sm dark" data-act="clearHis">CLEAR FILTER</button><span class="grow"></span><button class="btn xl" data-xls="history">EXCEL</button><button class="btn pdf" data-pdf="history">PDF</button></div></div>
+  <div class="row mt"><button class="btn sm dark" data-act="clearHis">CLEAR FILTER</button><span class="grow"></span><button class="btn xl" data-xls="history">EXCEL</button><button class="btn pdf" data-pdf="history">PDF</button><button class="btn prn" data-print="history">PRINT</button></div></div>
   <div class="card"><div class="head"><h2>Order History</h2><span id="hisCount" class="tag" role="status"></span></div><div id="hisTiles" class="tiles gap"></div><div id="hisTable"></div></div>
 </section>
 
@@ -132,20 +132,20 @@
   <div class="card" id="inv-forecast" hidden><div class="head"><h2>Forecast</h2><div class="row"><button class="btn sm" data-act="pickForecast">IMPORT EXCEL</button><button class="btn sm white" data-xls="forecast">TEMPLATE</button></div></div>
     <p class="muted">Set the extra quantity of each product here. It is added to the requisition and does not change the stock.</p><div class="filters"><input id="fcSearch" class="in grow" type="search" placeholder="Search Code / Name" aria-label="Search products" data-f="inventory"></div><div id="fcTable"></div></div>
   <form class="card" id="fReceive" hidden><h2>Finish Goods Receive</h2><div class="recv"><label>Date<input type="date" id="fgDate" class="in" required></label><label>Voucher No<input id="fgVoucher" class="in" maxlength="60" autocomplete="off" required></label><label>Product Code<span class="combo"><input id="fgProduct" class="in" placeholder="Search code"></span></label><label>Qty<input id="fgQty" class="in" type="number" inputmode="decimal" min="0" step="any"></label><button class="btn">ADD RECEIVE</button></div><p class="err" role="alert"></p></form>
-  <div class="card" id="inv-receives" hidden><div class="head"><h2 id="fgTitle">Product Receive List</h2><div class="row"><span id="fgCount" class="tag"></span><button class="btn xl" data-xls="receive">EXCEL</button><button class="btn pdf" data-pdf="receive">PDF</button></div></div><div class="filters"><b class="lbl">From</b><input type="date" id="fgFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="fgTo" class="in auto" aria-label="To" data-f="inventory"><input id="fgSearch" class="in grow" type="search" placeholder="Search Code / Name / Voucher" aria-label="Search receives" data-f="inventory"><button class="btn sm dark" data-act="clearFg">CLEAR</button></div><div id="fgList"></div><div class="total" id="fgTotal"></div></div>
-  <div class="card" id="inv-requisition" hidden><div class="head"><h2 id="rqTitle">Product Wise Requisition</h2><div class="row"><button class="btn xl" data-xls="requisition">EXCEL</button><button class="btn pdf" data-pdf="requisition">PDF</button></div></div>
+  <div class="card" id="inv-receives" hidden><div class="head"><h2 id="fgTitle">Product Receive List</h2><div class="row"><span id="fgCount" class="tag"></span><button class="btn xl" data-xls="receive">EXCEL</button><button class="btn pdf" data-pdf="receive">PDF</button><button class="btn prn" data-print="receive">PRINT</button></div></div><div class="filters"><b class="lbl">From</b><input type="date" id="fgFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="fgTo" class="in auto" aria-label="To" data-f="inventory"><input id="fgSearch" class="in grow" type="search" placeholder="Search Code / Name / Voucher" aria-label="Search receives" data-f="inventory"><button class="btn sm dark" data-act="clearFg">CLEAR</button></div><div id="fgList"></div><div class="total" id="fgTotal"></div></div>
+  <div class="card" id="inv-requisition" hidden><div class="head"><h2 id="rqTitle">Product Wise Requisition</h2><div class="row"><button class="btn xl" data-xls="requisition">EXCEL</button><button class="btn pdf" data-pdf="requisition">PDF</button><button class="btn prn" data-print="requisition">PRINT</button></div></div>
     <p class="muted" id="rqNote"></p>
     <div class="filters"><b class="lbl">Order From</b><input type="date" id="rqFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="rqTo" class="in auto" aria-label="To" data-f="inventory"><input id="rqSearch" class="in grow" type="search" placeholder="Search Code / Name" aria-label="Search products" data-f="inventory"><select id="rqMode" class="in" aria-label="Filter" data-f="inventory"><option value="all">ALL PRODUCT</option><option value="only">REQUISITION ONLY</option></select><select id="rqFc" class="in" aria-label="Forecast" data-f="inventory"><option value="with">WITH FORECAST</option><option value="without">WITHOUT FORECAST</option></select><button class="btn sm dark" data-act="clearRq">CLEAR</button></div><div id="rqTotal" class="total" hidden></div><div id="rqTable"></div></div>
-  <div class="card" id="inv-stock" hidden><div class="head"><h2>Stock Report</h2><div class="row"><button class="btn xl" data-xls="stock">EXCEL</button><button class="btn pdf" data-pdf="stock">PDF</button></div></div>
+  <div class="card" id="inv-stock" hidden><div class="head"><h2>Stock Report</h2><div class="row"><button class="btn xl" data-xls="stock">EXCEL</button><button class="btn pdf" data-pdf="stock">PDF</button><button class="btn prn" data-print="stock">PRINT</button></div></div>
     <div class="filters"><b class="lbl">From</b><input type="date" id="stFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="stTo" class="in auto" aria-label="To" data-f="inventory"><input id="stSearch" class="in grow" type="search" placeholder="Search Code / Product" aria-label="Search products" data-f="inventory"><button class="btn sm dark" data-act="clearSt">CLEAR</button></div><p id="stNote" class="muted"></p><div id="stTable"></div></div>
-  <div class="card" id="inv-movement" hidden><div class="head"><h2>Product Report</h2><div class="row"><button class="btn xl" data-xls="movement">EXCEL</button><button class="btn pdf" data-pdf="movement">PDF</button></div></div>
+  <div class="card" id="inv-movement" hidden><div class="head"><h2>Product Report</h2><div class="row"><button class="btn xl" data-xls="movement">EXCEL</button><button class="btn pdf" data-pdf="movement">PDF</button><button class="btn prn" data-print="movement">PRINT</button></div></div>
     <p class="muted">Select a product to see its received quantity and sales. Sales means the quantity delivered.</p>
     <div class="filters pmbar"><span class="combo grow"><input id="pmProduct" class="in" placeholder="All products - type a code or name" aria-label="Product"></span><select id="pmPeriod" class="in" aria-label="Period" data-f="inventory"><option value="today">TODAY</option><option value="week">LAST 7 DAYS</option><option value="month" selected>LAST 1 MONTH</option><option value="this">THIS MONTH</option><option value="prev">PREVIOUS MONTH</option><option value="year">THIS YEAR</option><option value="all">ALL DATES</option><option value="own">CHOOSE DATES</option></select><select id="pmBy" class="in" aria-label="Daily or monthly" data-f="inventory"><option value="day">DAILY</option><option value="month">MONTHLY</option></select><button class="btn sm dark" data-act="clearPm">CLEAR</button><div id="pmOwn" class="row" hidden><b class="lbl">From</b><input type="date" id="pmFrom" class="in auto" aria-label="From" data-f="inventory"><b class="lbl">To</b><input type="date" id="pmTo" class="in auto" aria-label="To" data-f="inventory"></div></div>
     <div id="pmTiles" class="tiles"></div><h3 id="pmHead" class="pmhead"></h3><div id="pmTable"></div></div>
 </section>
 
 <section id="tab-master" hidden>
-  <div class="card nomargin"><div class="head"><h2 id="maTitle">Products</h2><div class="row"><button id="maAdd" class="btn sm" data-act="addMaster"></button><button class="btn sm white" data-act="pickMaster">IMPORT EXCEL</button><button id="maTemplate" class="btn sm white" data-act="template">TEMPLATE</button><button class="btn xl" data-xls="master">EXCEL</button><button class="btn pdf" data-pdf="master">PDF</button></div></div>
+  <div class="card nomargin"><div class="head"><h2 id="maTitle">Products</h2><div class="row"><button id="maAdd" class="btn sm" data-act="addMaster"></button><button class="btn sm white" data-act="pickMaster">IMPORT EXCEL</button><button id="maTemplate" class="btn sm white" data-act="template">TEMPLATE</button><button class="btn xl" data-xls="master">EXCEL</button><button class="btn pdf" data-pdf="master">PDF</button><button class="btn prn" data-print="master">PRINT</button></div></div>
     <div class="filters"><input id="maSearch" class="in grow" type="search" data-f="master"><span id="maCount" class="tag" role="status"></span></div><div id="maTable"></div></div>
 </section>
 
@@ -168,10 +168,10 @@
 <input type="file" id="fileOpening" accept=".xlsx" hidden><input type="file" id="fileForecast" accept=".xlsx" hidden>
 <input type="file" id="fileMaster" accept=".xlsx" hidden>
 <script src="vendor/supabase.js?v=41d8bb734a"></script>
-<script src="reports.js?v=6a186cbcb7"></script>
+<script src="reports.js?v=59563fff66"></script>
 <script src="oldapp.js?v=2d71221846"></script>
 <script src="master.js?v=0868b72ae8"></script>
 <script src="phone.js?v=d7bff5c534"></script>
-<script src="app.js?v=88436a3d19"></script>
+<script src="app.js?v=be6f67992d"></script>
 </body>
 </html>
