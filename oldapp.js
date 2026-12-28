@@ -21,9 +21,9 @@ window.OldApp = (() => {
     const val = v => v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === 'object' ? (v.richText ? v.richText.map(x => x.text).join('') : v.result ?? v.text ?? '') : v;
     return wb.worksheets.map(ws => { const rows = []; ws.eachRow({ includeEmpty: true }, r => { const a = []; for (let i = 1; i <= ws.columnCount; i++) { const c = r.getCell(i), v = val(c.value); a.push(pct && typeof v === 'number' && /%/.test(c.numFmt || '') ? Math.round(v * 1e6) / 1e4 + '%' : v); } rows.push(a); }); return rows; });
   }
-  function openings(rows) {
+  function openings(rows, head = 'OPENING') {
     for (let i = 0; i < Math.min(rows.length, 15); i++) {
-      const h = rows[i].map(x => str(x).toUpperCase()), c = h.findIndex(x => x === 'CODE' || x === 'PRODUCT CODE'), q = h.findIndex(x => x === 'OPENING' || x === 'OPENING QTY' || x === 'QTY'), n = h.findIndex(x => x === 'PRODUCT NAME' || x === 'PRODUCT' || x === 'NAME'), s = h.indexOf('CURRENT STOCK');
+      const h = rows[i].map(x => str(x).toUpperCase()), c = h.findIndex(x => x === 'CODE' || x === 'PRODUCT CODE'), q = h.findIndex(x => x === head || x === head + ' QTY' || x === 'QTY'), n = h.findIndex(x => x === 'PRODUCT NAME' || x === 'PRODUCT' || x === 'NAME'), s = h.indexOf('CURRENT STOCK');
       if (c >= 0 && q >= 0) return rows.slice(i + 1).filter(r => str(r[c]) && str(r[q]) !== '').map(r => ({ code: str(r[c]), name: str(r[n]), qty: numb(r[q]), ...(s >= 0 && { now: numb(r[s]) }) }));
     }
     return null;
@@ -74,6 +74,7 @@ window.OldApp = (() => {
     const op = new Map(orders.map(o => [o.id, o.product_id]));
     /* A Stock Report holds today's stock, so the opening is worked back from it and the final stock matches the old app. */
     if (open) open.forEach(o => { const p = strip(o); p.opening_qty = o.now == null ? o.qty : o.now - recv.reduce((t, r) => r.product_id === p.id ? t + +r.qty : t, 0) + deliveries.reduce((t, d) => op.get(d.order_id) === p.id ? t + +d.qty : t, 0); });
+    cur.products.forEach(p => { if (+p.forecast_qty && products.has(p.code)) products.get(p.code).forecast_qty = +p.forecast_qty; });
     const st = new Map([...products.values()].map(p => [p.id, +p.opening_qty]));
     recv.forEach(r => st.set(r.product_id, st.get(r.product_id) + +r.qty)); deliveries.forEach(d => st.set(op.get(d.order_id), st.get(op.get(d.order_id)) - d.qty));
     const neg = [...products.values()].filter(p => st.get(p.id) < 0).length; if (neg) notes.push(`${neg} products will show stock below zero. Correct their opening stock or finish goods after the import.`);

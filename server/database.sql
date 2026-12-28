@@ -32,7 +32,8 @@ create table public.apex_products (
   name text not null check (length(trim(name)) between 1 and 300),
   price numeric(14,2) not null default 0 check (price >= 0),
   opening_qty numeric(14,3) not null default 0,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  forecast_qty numeric(14,3) not null default 0 check (forecast_qty >= 0)
 );
 create table public.apex_orders (
   id uuid primary key default gen_random_uuid(),
@@ -243,7 +244,7 @@ begin
   -- backups made before these details existed get them empty
   insert into public.apex_marketers select r.* from jsonb_array_elements(p->'marketers') e, jsonb_populate_record(null::public.apex_marketers, '{"designation":"","area":""}'::jsonb || e) r;
   insert into public.apex_parties select r.* from jsonb_array_elements(p->'parties') e, jsonb_populate_record(null::public.apex_parties, '{"address":"","discount_pct":0}'::jsonb || e) r;
-  insert into public.apex_products select * from jsonb_populate_recordset(null::public.apex_products, p->'products');
+  insert into public.apex_products select r.* from jsonb_array_elements(p->'products') e, jsonb_populate_record(null::public.apex_products, '{"forecast_qty":0}'::jsonb || e) r;
   insert into public.apex_orders select * from jsonb_populate_recordset(null::public.apex_orders, p->'orders');
   insert into public.apex_deliveries select * from jsonb_populate_recordset(null::public.apex_deliveries, p->'deliveries');
   insert into public.apex_receives select * from jsonb_populate_recordset(null::public.apex_receives, p->'receives');
@@ -272,6 +273,15 @@ begin
     from jsonb_each_text(p) e where t.id = e.key::uuid returning t.*;
 end $$;
 
+-- the forecast from Excel, in the same way. It never touches the stock
+create function public.apex_set_forecasts(p jsonb) returns setof public.apex_products
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.apex_require_member();
+  return query update public.apex_products t set forecast_qty = (e.value)::numeric
+    from jsonb_each_text(p) e where t.id = e.key::uuid returning t.*;
+end $$;
+
 -- access
 do $$ declare t text; begin
   foreach t in array array['members','access_codes','marketers','parties','products','orders','deliveries','receives','backups','activity'] loop
@@ -295,7 +305,7 @@ do $$ declare f regprocedure; begin
   end loop;
 end $$;
 grant execute on function public.apex_is_member(), public.apex_deliver(uuid,uuid,numeric,date), public.apex_backup_now(),
-  public.apex_restore(jsonb), public.apex_restore_backup(uuid), public.apex_set_openings(jsonb) to authenticated;
+  public.apex_restore(jsonb), public.apex_restore_backup(uuid), public.apex_set_openings(jsonb), public.apex_set_forecasts(jsonb) to authenticated;
 
 -- every night at 9:00 PM Bangladesh time (15:00 UTC)
 select cron.schedule('apex-backup-9pm', '0 15 * * *', $$select public.apex_make_backup('auto')$$);

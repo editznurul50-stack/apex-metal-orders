@@ -58,7 +58,7 @@ function view() {
   if (V) return V;
   const done = new Map(), prods = new Map(), mk = [...DB.marketers.values()].sort((a, b) => natural(a.name, b.name));
   DB.deliveries.forEach(d => { let a = done.get(d.order_id); if (!a) done.set(d.order_id, a = []); a.push(d); });
-  DB.products.forEach(p => prods.set(p.id, { ...p, price: +p.price, opening: +p.opening_qty, recv: [], out: [], pend: 0 }));
+  DB.products.forEach(p => prods.set(p.id, { ...p, price: +p.price, opening: +p.opening_qty, forecast: +p.forecast_qty || 0, recv: [], out: [], pend: 0 }));
   const parties = [...DB.parties.values()].map(p => ({ ...p, marketer: DB.marketers.get(p.marketer_id)?.name || '' })).sort((a, b) => natural(a.name, b.name));
   const byParty = new Map(parties.map(p => [p.id, p]));
   DB.receives.forEach(r => prods.get(r.product_id)?.recv.push(r));
@@ -154,6 +154,8 @@ function period() {
 }
 const monthName = k => new Date(k + '-01T00:00:00Z').toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const rqModes = { product: 'all', party: 'only' }, rqOrders = () => { const a = $('rqFrom').value, b = $('rqTo').value; return view().orders.filter(o => o.pend > 0 && (!a || o.date >= a) && (!b || o.date <= b)); };
+/* the forecast is an extra quantity of each product that the user sets. It counts like one more pending order, never like stock */
+const FC = 'forecast', withFc = () => $('rqFc').value === 'with';
 /* stock below zero belongs to no party (only a restored old backup can hold it), so it is shown on its own */
 const rqBelow = () => $('rqSearch').value.trim() ? 0 : sum(view().products, p => Math.max(0, -p.stock));
 const rowsOf = {
@@ -169,9 +171,9 @@ const rowsOf = {
   receive() { const a = $('fgFrom').value, b = $('fgTo').value; return received().filter(r => (!a || r.receive_date >= a) && (!b || r.receive_date <= b) && has($('fgSearch').value, r.code, r.name, r.voucher_no)); },
   requisition(s = $('rqSearch').value) {
     const ord = new Map(); rqOrders().forEach(o => ord.set(o.product_id, r3((ord.get(o.product_id) || 0) + o.pend)));
-    return view().products.filter(p => has(s, p.code, p.name)).map(p => { const t = ord.get(p.id) || 0; return { ...p, order: t, req: r3(Math.max(0, t - p.stock)) }; }).filter(p => $('rqMode').value === 'all' || p.req > 0);
+    return view().products.filter(p => has(s, p.code, p.name)).map(p => { const t = ord.get(p.id) || 0; return { ...p, order: t, req: r3(Math.max(0, t + (withFc() ? p.forecast : 0) - p.stock)) }; }).filter(p => $('rqMode').value === 'all' || p.req > 0);
   },
-  /* the same shortage, party by party: the stock goes to the oldest pending order first, so both views add up to the same number */
+  /* the same shortage, party by party: the stock goes to the oldest pending order first, so both views add up to the same number. What is left of it goes to the forecast, which stands after the parties as a group of its own */
   partyRequisition(s = $('rqSearch').value) {
     const left = new Map(), g = new Map(), all = $('rqMode').value === 'all';
     rqOrders().sort((x, y) => up(x.date, y.date) || x.i - y.i).forEach(o => {
@@ -179,7 +181,9 @@ const rowsOf = {
       const p = g.get(o.party_id) || g.set(o.party_id, { id: o.party_id, marketer_id: o.marketer_id, marketer: o.marketer, party: o.party, items: new Map(), short: [] }).get(o.party_id), x = p.items.get(o.product_id) || p.items.set(o.product_id, { id: o.product_id, code: o.code, name: o.name, order: 0, from: 0, req: 0 }).get(o.product_id);
       x.order = r3(x.order + o.pend); x.from = r3(x.from + from); x.req = r3(x.order - x.from); if (o.pend > from) p.short.push(o);
     });
-    return [...g.values()].map(p => { const every = [...p.items.values()].filter(x => all || x.req > 0), rows = every.filter(x => has(s, p.party, p.marketer, x.code, x.name)).sort((x, y) => byCode(x.code, y.code)); return { ...p, rows, all: every.length, order: sum(rows, x => x.order), from: sum(rows, x => x.from), req: sum(rows, x => x.req) }; }).filter(p => p.rows.length).sort((x, y) => natural(x.marketer, y.marketer) || natural(x.party, y.party));
+    const fc = withFc() ? view().products.filter(p => p.forecast > 0) : [];
+    if (fc.length) g.set(FC, { id: FC, marketer_id: FC, marketer: 'Forecast', party: 'Forecast', short: [], items: new Map(fc.map(p => { const from = Math.max(0, Math.min(p.forecast, left.get(p.id) ?? p.stock)); return [p.id, { id: p.id, code: p.code, name: p.name, order: p.forecast, from, req: r3(p.forecast - from) }]; })) });
+    return [...g.values()].map(p => { const every = [...p.items.values()].filter(x => all || x.req > 0), rows = every.filter(x => has(s, p.party, p.marketer, x.code, x.name)).sort((x, y) => byCode(x.code, y.code)); return { ...p, rows, all: every.length, order: sum(rows, x => x.order), from: sum(rows, x => x.from), req: sum(rows, x => x.req) }; }).filter(p => p.rows.length).sort((x, y) => (x.id === FC) - (y.id === FC) || natural(x.marketer, y.marketer) || natural(x.party, y.party));
   },
   movement() {
     const [a, b] = period(), end = b || '9999', monthly = $('pmBy').value === 'month', chosen = combos.pmProduct.get(), one = chosen && view().prods.get(chosen.id);
@@ -263,9 +267,10 @@ const requisitionOf = id => rowsOf.partyRequisition('').find(x => x.id === id);
 function requisitionWin() {
   const x = requisitionOf(win.key); if (!x) return false;
   $('winTitle').textContent = x.party; $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
-  $('winInfo').innerHTML = [['Marketer', x.marketer], ['Products', num(x.all)]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('');
-  $('winTable').innerHTML = table('win', [['Code', 'l', p => `<span class="code">${esc(p.code)}</span>`, 'nw'], ['Product Name', 'l', p => `${esc(p.name)}<small class="under">Pending ${num(p.order)}<br>From Stock ${num(p.from)}</small>`], ['Pending Order', 'c', p => q(p.order, 'a')], ['From Stock', 'c', p => q(p.from, 'l')], ['Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], x.rows, '', () => null);
-  $('winTotal').innerHTML = `<span>Pending Order: ${num(x.order)}</span><span>From Stock: ${num(x.from)}</span><span>Total Requisition: <b>${num(x.req)}</b></span>`; return true;
+  const want = x.id === FC ? 'Forecast' : 'Pending Order';
+  $('winInfo').innerHTML = [...(x.id === FC ? [] : [['Marketer', x.marketer]]), ['Products', num(x.all)]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('');
+  $('winTable').innerHTML = table('win', [['Code', 'l', p => `<span class="code">${esc(p.code)}</span>`, 'nw'], ['Product Name', 'l', p => `${esc(p.name)}<small class="under">${x.id === FC ? 'Forecast' : 'Pending'} ${num(p.order)}<br>From Stock ${num(p.from)}</small>`], [want, 'c', p => q(p.order, 'a')], ['From Stock', 'c', p => q(p.from, 'l')], ['Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], x.rows, '', () => null);
+  $('winTotal').innerHTML = `<span>${want}: ${num(x.order)}</span><span>From Stock: ${num(x.from)}</span><span>Total Requisition: <b>${num(x.req)}</b></span>`; return true;
 }
 /* the pending orders behind the Total Order of one product, marketer by marketer. The dates on the page count here too, so the sum is the number on the page */
 function needsWin() {
@@ -273,7 +278,7 @@ function needsWin() {
   const rows = bills(rqOrders().filter(o => o.product_id === p.id)).sort((a, b) => natural(a.marketer, b.marketer) || natural(a.party, b.party) || up(a.date, b.date)).map(b => ({ ...b, id: b.key })), t = sum(rows, b => b.pend), from = $('rqFrom').value, to = $('rqTo').value;
   $('winTitle').textContent = `${p.code} - ${p.name}`; $('winTotal').hidden = !rows.length;
   $('winInfo').innerHTML = [['Orders', num(rows.length)], ['Parties', num(new Set(rows.map(b => b.rows[0].party_id)).size)], ...(from || to ? [['Order Date', `${dmy(from) || 'Start'} to ${dmy(to) || 'now'}`]] : [])].map(([a, b]) => `<div><small>${a}</small><b>${esc(b)}</b></div>`).join('');
-  $('winTiles').innerHTML = [['Current Stock', p.stock, ''], ['Total Order', t, 'out'], ['Total Requisition', r3(Math.max(0, t - p.stock)), 'now']].map(([a, n, c]) => `<div class="tile ${c}"><small>${a}</small><b>${num(n)}</b></div>`).join('');
+  $('winTiles').innerHTML = [['Current Stock', p.stock, ''], ['Total Order', t, 'out'], ...(withFc() ? [['Forecast', p.forecast, 'out']] : []), ['Total Requisition', r3(Math.max(0, t + (withFc() ? p.forecast : 0) - p.stock)), 'now']].map(([a, n, c]) => `<div class="tile ${c}"><small>${a}</small><b>${num(n)}</b></div>`).join('');
   $('winTable').innerHTML = table('win', [['Marketer', 'l', b => esc(b.marketer)], ['Party Name', 'l', b => `${esc(b.party)}<small class="under">${esc(b.marketer)}<br>Date ${dmy(b.date)}<br>Order ${num(b.qty)}<br>Delivered ${num(b.del)}</small>`], ['Order Date', 'l', b => dmy(b.date), 'nw'], ['Order Qty', 'c', b => q(b.qty, 't')], ['Delivered', 'c', b => q(b.del, 'l')], ['Pending', 'c', b => q(b.pend, 'p')], ['Action', 'c', b => btn('VIEW', 'viewNeed', b.key)]], rows, 'No pending orders for this product.', b => ['viewNeed', b.key]);
   $('winTotal').innerHTML = `<span>Order Qty: ${num(sum(rows, b => b.qty))}</span><span>Delivered: ${num(sum(rows, b => b.del))}</span><span>Total Order (pending): <b>${num(t)}</b></span>`; return true;
 }
@@ -350,9 +355,14 @@ const draw = {
     $('hisTable').innerHTML = table('history', [['Party Name', 'l', x => `${esc(x.party)}<small class="under">${esc(x.marketer)}<br>Order ${num(x.qty)}<br>Delivered ${num(x.del)}<br>Pending ${num(x.pend)}</small>`], ['Marketer', 'l', x => esc(x.marketer)], ['Products', 'c', x => q(x.n, 'l')], ['Order Qty', 'c', x => q(x.qty, 't')], ['Delivered', 'c', x => q(x.del, 'l')], ['Pending', 'c', x => q(x.pend, x.pend > 0 ? 'p' : 'l')], ['Status', 'c', states], ['Action', 'c', x => btn('VIEW', 'viewHistory', x.id)]], g, 'No orders yet.');
   },
   inventory() {
-    const edit = inv === 'editReceive'; $('fReceive').hidden = inv !== 'receive'; ['opening', 'receives', 'requisition', 'stock', 'movement'].forEach(i => $('inv-' + i).hidden = i !== (edit ? 'receives' : inv));
+    const edit = inv === 'editReceive'; $('fReceive').hidden = inv !== 'receive'; ['opening', 'forecast', 'receives', 'requisition', 'stock', 'movement'].forEach(i => $('inv-' + i).hidden = i !== (edit ? 'receives' : inv));
     const code = p => `<span class="code">${esc(p.code)}</span>`;
     if (inv === 'opening') $('opTable').innerHTML = table('opening', [['Product Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Opening Qty', 'c', p => q(p.opening, 'l')], ['Current Stock', 'c', p => q(p.stock, p.stock > 0 ? 't' : 'p')], ['Action', 'c', p => btn('EDIT', 'editOpening', p.id)]], view().products.filter(p => has($('opSearch').value, p.code, p.name)), 'No products yet. Add them in Edit Product.');
+    if (inv === 'forecast') {
+      const held = $('fcTable').contains(document.activeElement);
+      $('fcTable').innerHTML = table('forecast', [['Product Code', 'l', code], ['Product Name', 'l', p => `${esc(p.name)}<small class="under">Current Stock ${num(p.stock)}</small>`], ['Forecast Qty', 'c', p => q(p.forecast, p.forecast > 0 ? 't' : 'l')], ['Current Stock', 'c', p => q(p.stock, p.stock > 0 ? 'l' : 'p')], ['Action', 'c', p => btn('EDIT', 'editForecast', p.id)]], view().products.filter(p => has($('fcSearch').value, p.code, p.name)), 'No products yet. Add them in Edit Product.', () => null);
+      const marked = at.fcTable && $$('tr.line', $('fcTable')).find(x => x.dataset.n === at.fcTable); if (marked) mark('fcTable', held, marked);
+    }
     if (edit || inv === 'receives') {
       const r = rowsOf.receive(), g = vouchers(r); $('fgTitle').textContent = edit ? 'Edit Receive' : 'Product Receive List'; $$('.xl, .pdf', $('inv-receives')).forEach(b => b.hidden = edit); $('fgCount').textContent = `${many(g.length, 'Voucher')}, ${many(r.length, 'Product')}`;
       $('fgList').innerHTML = table('receive', [['Date', 'l', v => dmy(v.date), 'nw'], ['Voucher No', 'l', v => `<b>${esc(v.no)}</b><small class="under">Products: ${items(v)}</small>`], ['Products', 'c', v => q2(items(v))], ['Total Qty', 'c', v => q(v.qty, 't')], ['Action', 'c', v => `<div class="row">${btn(edit ? 'EDIT' : 'VIEW', 'viewVoucher', v.key)}${edit ? btn('DELETE', 'delVoucher', v.key, 'red') : ''}</div>`]], g, 'No finish goods here.');
@@ -361,13 +371,13 @@ const draw = {
     if (inv === 'requisition') {
       const party = rqView === 'party'; $('rqTotal').hidden = !party; $('rqTitle').textContent = party ? 'Party Wise Requisition' : 'Product Wise Requisition';
       $('rqSearch').placeholder = party ? 'Search Party / Marketer / Code / Name' : 'Search Code / Name';
-      $('rqNote').textContent = (party ? 'What each party is short of. The current stock is given to the oldest pending order first, and the rest is requisition.' : 'Requisition is the pending order quantity minus the current stock. Press a product to see its orders.') + ' Leave the dates empty to count every pending order.' + (matchMedia('(pointer:fine)').matches ? party ? ' Type the name of a party or marketer on the keyboard to go to it. Keys: Up, Down and Enter.' : ' Type a code on the keyboard to go to it. Keys: Up, Down and Enter.' : '');
-      const held = $('rqTable').contains(document.activeElement);
+      $('rqNote').textContent = (party ? 'What each party is short of. The current stock is given to the oldest pending order first, and the rest is requisition.' + (withFc() ? ' The forecast stands after the parties.' : '') : `Requisition is the pending order quantity${withFc() ? ' plus the forecast,' : ''} minus the current stock. Press a product to see its orders.`) + ' Leave the dates empty to count every pending order.' + (matchMedia('(pointer:fine)').matches ? party ? ' Type the name of a party or marketer on the keyboard to go to it. Keys: Up, Down and Enter.' : ' Type a code on the keyboard to go to it. Keys: Up, Down and Enter.' : '');
+      const held = $('rqTable').contains(document.activeElement); $('rqTable').dataset.kind = party ? 'party' : withFc() ? 'forecast' : 'product';
       if (party) {
-        const g = rowsOf.partyRequisition(), n = limits.rqParty || 40; $('rqTotal').innerHTML = `<span>Total Parties: ${num(g.length)}</span>${rqBelow() ? `<span>Stock below zero (no party): ${num(rqBelow())}</span>` : ''}<span>Total Requisition: <b>${num(sum(g, x => x.req))}</b></span>`;
+        const g = rowsOf.partyRequisition(), n = limits.rqParty || 40; $('rqTotal').innerHTML = `<span>Total Parties: ${num(g.filter(x => x.id !== FC).length)}</span>${withFc() ? `<span>Forecast Requisition: ${num(sum(g.filter(x => x.id === FC), x => x.req))}</span>` : ''}${rqBelow() ? `<span>Stock below zero (no party): ${num(rqBelow())}</span>` : ''}<span>Total Requisition: <b>${num(sum(g, x => x.req))}</b></span>`;
         const by = new Map(); g.forEach(x => { const m = by.get(x.marketer_id); if (m) m.push(x); else by.set(x.marketer_id, [x]); }); const all = [...by.values()];
-        $('rqTable').innerHTML = all.slice(0, n).map((l, i) => `<div class="group seller"><div class="gh"><div><small>Marketer</small><h3>${esc(l[0].marketer)}</h3></div><div class="sums"><span><small>Parties</small><b>${num(l.length)}</b></span><span><small>Pending Order</small><b>${num(sum(l, x => x.order))}</b></span><span><small>Total Requisition</small><b>${num(sum(l, x => x.req))}</b></span></div></div>${table('rq' + i, [['Party Name', 'l', x => `<b>${esc(x.party)}</b><small class="under">Products: ${items(x)}<br>Pending ${num(x.order)}<br>From Stock ${num(x.from)}</small>`], ['Products', 'c', x => q2(items(x))], ['Pending Order', 'c', x => q(x.order, 'a')], ['From Stock', 'c', x => q(x.from, 'l')], ['Requisition', 'c', x => q(x.req, x.req > 0 ? 'p' : 'l')], ['Action', 'c', x => `<div class="row">${btn('VIEW', 'viewRq', x.id)}${x.short.length ? btn('DELETE', 'delRq', x.id, 'red') : ''}</div>`]], l, '', () => null)}</div>`).join('') + (all.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="rqParty">SHOW MORE (${num(all.length - n)} left)</button>` : '') || '<p class="empty">No party has a requisition here.</p>';
-      } else $('rqTable').innerHTML = table('requisition', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.stock, 'l')], ['Total Order', 'c', p => q(p.order, 'a')], ['Total Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], rowsOf.requisition(), 'No products here.', 'viewNeeds');
+        $('rqTable').innerHTML = all.slice(0, n).map((l, i) => `<div class="group seller"><div class="gh"><div><small>${l[0].id === FC ? 'Extra Quantity' : 'Marketer'}</small><h3>${esc(l[0].marketer)}</h3></div><div class="sums">${l[0].id === FC ? '' : `<span><small>Parties</small><b>${num(l.length)}</b></span>`}<span><small>${l[0].id === FC ? 'Forecast' : 'Pending Order'}</small><b>${num(sum(l, x => x.order))}</b></span><span><small>Total Requisition</small><b>${num(sum(l, x => x.req))}</b></span></div></div>${table('rq' + i, [[l[0].id === FC ? 'Name' : 'Party Name', 'l', x => `<b>${esc(x.party)}</b><small class="under">Products: ${items(x)}<br>${x.id === FC ? 'Forecast' : 'Pending'} ${num(x.order)}<br>From Stock ${num(x.from)}</small>`], ['Products', 'c', x => q2(items(x))], [l[0].id === FC ? 'Forecast' : 'Pending Order', 'c', x => q(x.order, 'a')], ['From Stock', 'c', x => q(x.from, 'l')], ['Requisition', 'c', x => q(x.req, x.req > 0 ? 'p' : 'l')], ['Action', 'c', x => `<div class="row">${btn('VIEW', 'viewRq', x.id)}${x.short.length ? btn('DELETE', 'delRq', x.id, 'red') : ''}</div>`]], l, '', () => null)}</div>`).join('') + (all.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="rqParty">SHOW MORE (${num(all.length - n)} left)</button>` : '') || '<p class="empty">No party has a requisition here.</p>';
+      } else $('rqTable').innerHTML = table('requisition', [['Code', 'l', code], ['Product Name', 'l', p => `${esc(p.name)}<small class="under">Current Stock ${num(p.stock)}<br>Total Order ${num(p.order)}${withFc() ? `<br>Forecast ${num(p.forecast)}` : ''}</small>`], ['Current Stock', 'c', p => q(p.stock, 'l')], ['Total Order', 'c', p => q(p.order, 'a')], ...(withFc() ? [['Forecast', 'c', p => q(p.forecast, p.forecast > 0 ? 't' : 'l')]] : []), ['Total Requisition', 'c', p => q(p.req, p.req > 0 ? 'p' : 'l')]], rowsOf.requisition(), 'No products here.', 'viewNeeds');
       mark('rqTable', held);
     }
     if (inv === 'movement') {
@@ -524,7 +534,7 @@ const act = {
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
   clearDl() { $('dlSearch').value = ''; render(); }, clearRep() { combos.rMarketer.set(null); combos.rParty.set(null); render(); }, clearHis() { combos.hMarketer.set(null); combos.hParty.set(null); render(); },
-  clearFg() { ['fgFrom', 'fgTo', 'fgSearch'].forEach(i => $(i).value = ''); render(); }, clearRq() { ['rqFrom', 'rqTo', 'rqSearch'].forEach(i => $(i).value = ''); $('rqMode').value = rqView === 'party' ? 'only' : 'all'; render(); }, clearPm() { combos.pmProduct.set(null); $('pmPeriod').value = 'month'; $('pmBy').value = 'day'; $('pmFrom').value = $('pmTo').value = ''; render(); }, viewProduct(id) { combos.pmProduct.set(prItems().find(p => p.id === id)); render(); scrollTo(0, 0); },
+  clearFg() { ['fgFrom', 'fgTo', 'fgSearch'].forEach(i => $(i).value = ''); render(); }, clearRq() { ['rqFrom', 'rqTo', 'rqSearch'].forEach(i => $(i).value = ''); $('rqMode').value = rqView === 'party' ? 'only' : 'all'; $('rqFc').value = 'with'; render(); }, clearPm() { combos.pmProduct.set(null); $('pmPeriod').value = 'month'; $('pmBy').value = 'day'; $('pmFrom').value = $('pmTo').value = ''; render(); }, viewProduct(id) { combos.pmProduct.set(prItems().find(p => p.id === id)); render(); scrollTo(0, 0); },
   clearSt() { ['stFrom', 'stTo', 'stSearch'].forEach(i => $(i).value = ''); render(); },
   editOrder(id) {
     const o = order(id);
@@ -572,6 +582,7 @@ const act = {
       } });
   },
   editOpening(id) { const p = view().prods.get(id); dialog('Edit Opening Stock', `<div class="info">${esc(p.code)} - ${esc(p.name)}</div>${field('eOpen', 'Opening Qty', p.opening, 'type="number" inputmode="decimal" step="any" required')}`, { ok: 'UPDATE', save: async () => { put('products', await run(sb.from('apex_products').update({ opening_qty: nq('eOpen') }).eq('id', id).select())); return 'Opening stock saved'; } }); },
+  editForecast(id) { const p = view().prods.get(id); dialog('Edit Forecast', `<div class="info">${esc(p.code)} - ${esc(p.name)}</div>${field('eFc', 'Forecast Qty', p.forecast, numeric)}`, { ok: 'UPDATE', save: async () => { need(nq('eFc') >= 0, 'Enter the quantity.', 'eFc'); put('products', await run(sb.from('apex_products').update({ forecast_qty: nq('eFc') }).eq('id', id).select())); return 'Forecast saved'; } }); },
   editReceive(id) { const r = DB.receives.get(id), p = DB.products.get(r.product_id); dialog('Edit Finish Goods', `<div class="info">${esc(p.code)} - ${esc(p.name)}</div><div class="g2">${field('eRq', 'Qty', +r.qty, numeric)}${field('eRd', 'Date', r.receive_date, `type="date" max="${today()}" required`)}</div>${field('eRv', 'Voucher No', r.voucher_no, 'maxlength="60"')}`, { ok: 'UPDATE', save: async () => { need(nq('eRq') > 0, 'Enter the quantity.', 'eRq'); put('receives', await run(sb.from('apex_receives').update({ qty: nq('eRq'), receive_date: $('eRd').value, voucher_no: $('eRv').value.trim() }).eq('id', id).select())); return 'Finish goods changed'; } }); },
   delReceive(id) { const r = DB.receives.get(id), p = DB.products.get(r.product_id); sure('Delete this entry?', `${esc(p.code)} - ${esc(p.name)}, ${num(r.qty)} pcs, voucher ${esc(r.voucher_no)}.`, 'DELETE', async () => { await run(sb.from('apex_receives').delete().eq('id', id)); drop('receives', id); return 'Entry deleted'; }); },
   /* the whole voucher at once, also the products that a search hides. The database refuses it, all or nothing, when goods of it are already delivered */
@@ -620,7 +631,7 @@ const act = {
   async backupNow() { try { const id = await run(sb.rpc('apex_backup_now')); await download(id); toast('Backup saved on the server and downloaded'); if (tab === 'backup') draw.backup(); } catch (e) { toast(why(e), true); } },
   async dlBackup(id) { try { await download(id); } catch (e) { toast(why(e), true); } },
   useBackup(id) { const b = backups.find(x => x.id === id); sure('Restore this backup?', `All data goes back to ${esc(new Date(b.created_at).toLocaleString('en-GB'))}, with ${num(b.counts.orders)} order lines. A backup of the current data is saved first.`, 'RESTORE', async () => { await run(sb.rpc('apex_restore_backup', { p_id: id })); await loadAll(); return 'Backup restored'; }); },
-  pickFiles: () => $('files').click(), pickOpening: () => $('fileOpening').click(), pickMaster: () => $('fileMaster').click()
+  pickFiles: () => $('files').click(), pickOpening: () => $('fileOpening').click(), pickForecast: () => $('fileForecast').click(), pickMaster: () => $('fileMaster').click()
 };
 async function download(id) { const [b] = await run(sb.from('apex_backups').select('created_at,data').eq('id', id)); const d = new Date(b.created_at); Reports.save(JSON.stringify(b.data), 'application/json', `APEX_BACKUP_${iso(d)}_${p2(d.getHours())}-${p2(d.getMinutes())}.json`); }
 const autoDl = () => (keep.get('apex_auto_download') ?? (matchMedia('(pointer:fine)').matches ? '1' : '0')) === '1';
@@ -636,11 +647,14 @@ onFiles('files', async a => {
   const cur = Object.fromEntries(TABLES.map(t => [t, [...DB[t].values()]])), { data, notes } = got.new ? { data: got.new, notes: [] } : OldApp.build(cur, got);
   sure(got.new ? 'Restore this backup?' : 'Import this data?', `After this the system will hold ${num(data.products.length)} products, ${num(data.marketers.length)} marketers, ${num(data.parties.length)} parties, ${num(data.orders.length)} order lines and ${num(data.receives.length)} finish goods entries. The current data is replaced. A backup of it is saved first.${notes.length ? '</p><ul>' + notes.map(n => `<li>${esc(n)}</li>`).join('') + '</ul><p>' : ''}`, got.new ? 'RESTORE' : 'IMPORT', async () => { await run(sb.rpc('apex_restore', { p: data })); await loadAll(); return got.new ? 'Backup restored' : 'Data imported'; });
 });
-onFiles('fileOpening', async ([f]) => {
-  const rows = OldApp.openings((await OldApp.sheets(f))[0] || []); if (!rows) throw new Error('This file has no PRODUCT CODE and OPENING QTY columns. Use the template.');
+/* one quantity for each product code: the opening stock or the forecast */
+const qtyFile = (id, head, name, rpc) => onFiles(id, async ([f]) => {
+  const rows = OldApp.openings((await OldApp.sheets(f))[0] || [], head); if (!rows) throw new Error(`This file has no PRODUCT CODE and ${head} QTY columns. Use the template.`);
+  const wrong = head === 'FORECAST' && rows.find(r => r.qty < 0); if (wrong) throw new Error(`The forecast of ${wrong.code} is below zero. Correct the file first.`);
   const by = new Map(view().products.map(p => [p.code, p.id])), set = {}, miss = []; rows.forEach(r => by.has(r.code) ? set[by.get(r.code)] = r.qty : miss.push(r.code)); const n = Object.keys(set).length; if (!n) throw new Error('No product code in this file matches Master Data.');
-  sure('Import opening stock?', `The opening stock of ${num(n)} products will change. Other products stay the same.${miss.length ? ` ${num(miss.length)} codes are not in the product list and will be skipped: ${esc(miss.slice(0, 8).join(', '))}${miss.length > 8 ? '...' : ''}` : ''}`, 'IMPORT', async () => { put('products', await run(sb.rpc('apex_set_openings', { p: set }))); return 'Opening stock imported'; });
+  sure(`Import ${name}?`, `The ${name} of ${num(n)} products will change. Other products stay the same.${miss.length ? ` ${num(miss.length)} codes are not in the product list and will be skipped: ${esc(miss.slice(0, 8).join(', '))}${miss.length > 8 ? '...' : ''}` : ''}`, 'IMPORT', async () => { put('products', await run(sb.rpc(rpc, { p: set }))); return `${name[0].toUpperCase() + name.slice(1)} imported`; });
 });
+qtyFile('fileOpening', 'OPENING', 'opening stock', 'apex_set_openings'); qtyFile('fileForecast', 'FORECAST', 'forecast', 'apex_set_forecasts');
 /* the file is checked first and the changes are shown; nothing is saved until IMPORT is pressed */
 onFiles('fileMaster', async ([f]) => {
   toast('Reading the file...'); const { got, report } = Master.read(await OldApp.sheets(f, true)); $('toast').hidden = true;
@@ -709,9 +723,9 @@ const reports = {
       { name: 'Products', heading: 'PRODUCTS OF EACH VOUCHER', cols: [C('Code', 16, 'c'), C('Product Name', 50), C('Qty', 16, 'c')], sections: g.map(v => ({ bars: [`${dmy(v.date)} | Voucher No: ${v.no} | Products: ${items(v)}`], rows: v.rows.map(x => [x.code, x.name, x.qty]), total: ['', 'Subtotal', v.qty] })), grand: `GRAND TOTAL | Received Qty: ${num(qty)}` }] };
   },
   requisition() {
-    const a = $('rqFrom').value, b = $('rqTo').value, info = `${stamp()} | ${$('rqMode').value === 'all' ? 'All products' : 'Requisition only'}${a || b ? ` | Orders from ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : ''}`;
-    if (rqView === 'party') { const g = rowsOf.partyRequisition(), req = sum(g, x => x.req); return { n: g.length, title: 'PARTY WISE REQUISITION', file: 'Party_Wise_Requisition', info, tiles: [['Total Parties', num(g.length)], ...(rqBelow() ? [['Stock below zero (no party)', num(rqBelow())]] : []), ['Total Requisition', num(req)]], parts: [{ cols: [C('Code', 14, 'c'), C('Product Name', 44), C('Pending Order', 15, 'c'), C('From Stock', 14, 'c'), C('Requisition', 15, 'c')], sections: g.map(x => ({ bars: [`MARKETER: ${x.marketer} | PARTY: ${x.party} | Total Requisition: ${num(x.req)}`], rows: x.rows.map(p => [p.code, p.name, p.order, p.from, p.req]), total: ['', 'Subtotal', x.order, x.from, x.req] })), grand: `GRAND TOTAL | Parties: ${num(g.length)} | Requisition: ${num(req)}` }] }; }
-    const r = rowsOf.requisition(); return { n: r.length, title: 'PRODUCT WISE REQUISITION', file: 'Product_Wise_Requisition', info, parts: [{ cols: [C('SL', 7, 'c'), C('Code', 14, 'c'), C('Product Name', 42), C('Current Stock', 15, 'c'), C('Total Order', 14, 'c'), C('Total Requisition', 17, 'c')], sections: [{ rows: r.map((p, i) => [i + 1, p.code, p.name, p.stock, p.order, p.req]) }] }] };
+    const a = $('rqFrom').value, b = $('rqTo').value, info = `${stamp()} | ${$('rqMode').value === 'all' ? 'All products' : 'Requisition only'} | ${withFc() ? 'With' : 'Without'} forecast${a || b ? ` | Orders from ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : ''}`;
+    if (rqView === 'party') { const g = rowsOf.partyRequisition(), req = sum(g, x => x.req), n = g.filter(x => x.id !== FC).length; return { n: g.length, title: 'PARTY WISE REQUISITION', file: 'Party_Wise_Requisition', info, tiles: [['Total Parties', num(n)], ...(withFc() ? [['Forecast Requisition', num(req - sum(g.filter(x => x.id !== FC), x => x.req))]] : []), ...(rqBelow() ? [['Stock below zero (no party)', num(rqBelow())]] : []), ['Total Requisition', num(req)]], parts: [{ cols: [C('Code', 14, 'c'), C('Product Name', 44), C('Pending Order', 15, 'c'), C('From Stock', 14, 'c'), C('Requisition', 15, 'c')], sections: g.map(x => ({ bars: [`${x.id === FC ? 'FORECAST (extra quantity)' : `MARKETER: ${x.marketer} | PARTY: ${x.party}`} | Total Requisition: ${num(x.req)}`], rows: x.rows.map(p => [p.code, p.name, p.order, p.from, p.req]), total: ['', 'Subtotal', x.order, x.from, x.req] })), grand: `GRAND TOTAL | Parties: ${num(n)} | Requisition: ${num(req)}` }] }; }
+    const r = rowsOf.requisition(); return { n: r.length, title: 'PRODUCT WISE REQUISITION', file: 'Product_Wise_Requisition', info, parts: [{ cols: [C('SL', 7, 'c'), C('Code', 14, 'c'), C('Product Name', 42), C('Current Stock', 15, 'c'), C('Total Order', 14, 'c'), ...(withFc() ? [C('Forecast', 13, 'c')] : []), C('Total Requisition', 17, 'c')], sections: [{ rows: r.map((p, i) => [i + 1, p.code, p.name, p.stock, p.order, ...(withFc() ? [p.forecast] : []), p.req]) }] }] };
   },
   movement() {
     const m = rowsOf.movement(), heading = `${m.one ? `${m.one.code} - ${m.one.name}` : 'All Products'} | ${m.dates}`, rep = { title: 'PRODUCT REPORT', info: `${stamp()}${m.one ? ` | ${m.monthly ? 'Monthly' : 'Daily'}` : ''}`, tiles: [['Opening Stock', num(m.opening)], ['Received', num(m.receive)], ['Sales', num(m.sold)], ['Closing Stock', num(m.closing)]] };
@@ -720,6 +734,7 @@ const reports = {
   },
   stock() { const r = rowsOf.stock(), a = $('stFrom').value, b = $('stTo').value; return { n: r.length, title: 'STOCK REPORT', file: 'Stock_Report', info: `${a || b ? `From ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : 'All dates'} | Total Products: ${r.length}`, parts: [{ cols: [C('Code', 14, 'c'), C('Product Name', 42), C('Current Stock', 17, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.closing]) }] }] }; },
   template() { const r = view().products; return { n: r.length, plain: true, title: 'OPENING', file: 'Opening_Template', parts: [{ cols: [C('PRODUCT CODE', 18), C('PRODUCT NAME', 42), C('OPENING QTY', 16, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening]) }] }] }; },
+  forecast() { const r = view().products; return { n: r.length, plain: true, title: 'FORECAST', file: 'Forecast_Template', parts: [{ cols: [C('PRODUCT CODE', 18), C('PRODUCT NAME', 42), C('FORECAST QTY', 16, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.forecast]) }] }] }; },
   /* the list that is open, with its search */
   master() {
     const rows = masterRows(), w = masters[mas], text = $('maSearch').value.trim(), n = new Map(); view().parties.forEach(p => n.set(p.marketer_id, (n.get(p.marketer_id) || 0) + 1));
@@ -842,7 +857,7 @@ const JOBS = [
   ['Sales: Entry Manager', [['order', 'Order Entry', '[data-ord=entry]', () => $(combos.oParty.get() ? 'oProduct' : 'oMarketer').focus()], ['delivery', 'Delivery Entry', '[data-dl=entry]', () => $(combos.dParty.get() ? 'dProduct' : 'dMarketer').focus()]]],
   ['Sales: Report Manager', [['orderList', 'Order List', '[data-ord=list]'], ['completed', 'Completed Delivery', '[data-dl=completed]'], ['pendingList', 'Pending Delivery', '[data-dl=pending]'], ['grouped', 'Marketer Wise Pending', '[data-rv=grouped]'], ['summary', 'Product Wise Pending', '[data-rv=summary]'], ['history', 'Order History', '[data-tab=history]']]],
   ['Sales: Edit Manager', [['editOrder', 'Edit Order', '[data-ord=edit]'], ['editDelivery', 'Edit Delivery', '[data-dl=edit]'], ['parties', 'Edit Customer', '[data-mas=parties]'], ['addParty', 'Add New Party', '[data-mas=parties]', () => act.addMaster('')], ['marketers', 'Edit Marketer', '[data-mas=marketers]'], ['addMarketer', 'Add New Marketer', '[data-mas=marketers]', () => act.addMaster('')]]],
-  ['Inventory: Entry Manager', [['opening', 'Opening Stock', '[data-inv=opening]'], ['receive', 'Finish Goods Receive', '[data-inv=receive]', () => $('fgVoucher').focus()]]],
+  ['Inventory: Entry Manager', [['opening', 'Opening Stock', '[data-inv=opening]'], ['forecast', 'Forecast', '[data-inv=forecast]'], ['receive', 'Finish Goods Receive', '[data-inv=receive]', () => $('fgVoucher').focus()]]],
   ['Inventory: Report Manager', [['receiveList', 'Product Receive List', '[data-inv=receives]'], ['stock', 'Stock Report', '[data-inv=stock]'], ['movement', 'Product Report', '[data-inv=movement]'], ['rqParty', 'Party Wise Requisition', '[data-rq=party]'], ['rqProduct', 'Product Wise Requisition', '[data-rq=product]']]],
   ['Inventory: Edit Manager', [['editReceive', 'Edit Receive', '[data-inv=editReceive]'], ['products', 'Edit Product', '[data-mas=products]'], ['addProduct', 'Add New Product', '[data-mas=products]', () => act.addMaster('')]]],
   ['Backup', [['backup', 'Backup', '[data-tab=backup]']]]
@@ -906,7 +921,7 @@ document.addEventListener('click', e => {
   if (side() && d.menu) { sideMenu(d.menu); if (!e.detail && document.activeElement === b) sideLine().focus(); return; } /* Enter goes into the column */
   if (d.fold !== undefined) { byHover = false; setFold(b, b.getAttribute('aria-expanded') !== 'true'); sideMenu(); return; }
   if (d.menu) { clearTimeout(hoverTimer); if (menuOf === b && (byHover || bySelf)) byHover = bySelf = false; else openMenu(d.menu, b); return; }
-  if (d.tab) go(() => tab = d.tab); else if (d.inv) { go(() => { tab = 'inventory'; showInv(d.inv); at.stTable = ''; }); if (inv === 'stock') mark('stTable', true); } else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
+  if (d.tab) go(() => tab = d.tab); else if (d.inv) { go(() => { tab = 'inventory'; showInv(d.inv); at.stTable = at.fcTable = ''; }); if (inv === 'stock') mark('stTable', true); } else if (d.rv) go(() => { tab = 'report'; repView = d.rv; });
   else if (d.ord) go(() => { tab = 'order'; showOrd(d.ord); });
   else if (d.mas) go(() => { tab = 'master'; showMas(d.mas); at.maTable = ''; });
   else if (d.dl) go(() => { tab = 'delivery'; showDl(d.dl); });
@@ -972,7 +987,7 @@ document.addEventListener('keydown', e => {
 });
 /* Home goes to the first line of the list on the page or in the window, End to the very last one, also when SHOW MORE still hides it. Where a page has two lists, a second press goes on to the other one.
    A box with something in it keeps both keys until its cursor is already at that side */
-const LISTS = '#oeTable, #oeParty, #dlTable, #repView, #hisTable, #opTable, #fgList, #rqTable, #stTable, #pmTable, #maTable, #bkTable, #acTable';
+const LISTS = '#oeTable, #oeParty, #dlTable, #repView, #hisTable, #opTable, #fcTable, #fgList, #rqTable, #stTable, #pmTable, #maTable, #bkTable, #acTable';
 const onlyIn = box => $$(LISTS).forEach(b => b !== box && b.querySelector('tr.on')?.classList.remove('on')); /* one marked line on the page */
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !['Home', 'End'].includes(e.key) || !user || menuOf) return;
@@ -989,10 +1004,10 @@ document.addEventListener('keydown', e => {
 /* In the stock report and in the two requisition reports a code that is typed, without going to any box, marks the line of that product at once. Nothing else shows on the screen. Spaces and signs do not count: 101a finds 101 A.
    Codes may follow each other without a pause: a letter that no longer fits after a whole model number starts the next code (102205 is 102, then 205). cut is where that number ended.
    The lines of Party Wise Requisition are parties, so there the name of a party or a marketer is typed, and a code in the window of a party.
-   Edit Product, Edit Customer and Edit Marketer work in the same way: a code, or the first letters of the name */
+   Edit Product, Edit Customer and Edit Marketer work in the same way: a code, or the first letters of the name. Forecast too: a code, Enter, the quantity, Enter */
 let spelled = '', spelledAt = 0, cut = 0; const bare = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const lined = () => ({ stock: 'stTable', requisition: 'rqTable' })[tab === 'inventory' && !menuOf && !$('app').hidden && inv];
-const typedIn = () => lined() || (tab === 'master' && !menuOf && !$('app').hidden && 'maTable');
+const typedIn = () => lined() || (!menuOf && !$('app').hidden && (tab === 'master' ? 'maTable' : tab === 'inventory' && inv === 'forecast' && 'fcTable'));
 /* the product of what was typed. What was typed before it is dropped */
 function codeTyped() {
   const codes = view().products.map(p => [bare(p.code), p]), find = w => (codes.find(([c]) => c === w) || codes.find(([c]) => c.startsWith(w)))?.[1];
@@ -1013,7 +1028,7 @@ document.addEventListener('keydown', e => {
   const t = e.target, key = /^[ -~]$/.test(e.key) ? e.key : e.key.length === 1 ? e.code.replace(/^(Key|Digit|Numpad)(?=.$)/, '') : '', back = e.key === 'Backspace'; /* a Bangla keyboard gives the same letters */
   const d = $$('dialog[open]').at(-1), id = d ? d.id === 'win' && win?.kind === 'requisition' && 'winTable' : typedIn();
   if (e.timeStamp - spelledAt > 1500) spelled = '';
-  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !user || !id || t.closest('input, textarea, select:not(#rqMode), option') || !(key.length === 1 || back) || !spelled && !bare(key)) { spelled = ''; return; }
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !user || !id || t.closest('input, textarea, select:not(#rqMode, #rqFc), option') || !(key.length === 1 || back) || !spelled && !bare(key)) { spelled = ''; return; }
   e.preventDefault(); spelledAt = e.timeStamp; if (!back && !bare(key)) return; if (!spelled) cut = 0; spelled = back ? spelled.slice(0, -1) : spelled + bare(key); cut = Math.min(cut, spelled.length); if (!spelled) return;
   const names = id === 'maTable' && mas !== 'products', party = names || id === 'rqTable' && rqView === 'party', rows = names ? view()[mas].map(r => ({ id: r.id, party: r.name, marketer: '' })) : party ? rowsOf.partyRequisition('') : id === 'rqTable' ? rowsOf.requisition('') : id === 'winTable' ? requisitionOf(win.key)?.rows || [] : null;
   let p = party ? partyTyped(rows) : codeTyped(); if (!p) return;
@@ -1021,7 +1036,7 @@ document.addEventListener('keydown', e => {
   const line = () => $$('tr.line', $(id)).find(x => x.dataset.n === p.id);
   if (id === 'maTable' && !line()) { const place = () => masterRows().findIndex(r => r.id === p.id); if (place() < 0) $('maSearch').value = ''; limits.master = Math.max(limits.master || first('master'), place() + 60); draw.master(); } /* only as many lines as are needed */
   for (let m; !line() && (m = $$('.more', $(id))).length;) { m.forEach(x => { limits[x.dataset.id] = Infinity; }); if (d) drawWin(); else draw.inventory(); }
-  if (!line() && !d && id !== 'maTable') { $(id === 'stTable' ? 'stSearch' : 'rqSearch').value = ''; limits.stock = limits.requisition = limits.rqParty = Infinity; draw.inventory(); } /* the search box was hiding it */
+  if (!line() && !d && id !== 'maTable') { $({ stTable: 'stSearch', fcTable: 'fcSearch' }[id] || 'rqSearch').value = ''; limits.stock = limits.forecast = limits.requisition = limits.rqParty = Infinity; draw.inventory(); } /* the search box was hiding it */
   const tr = line(); if (!tr) return; const box = tr.closest('.scroll'); mark(id, true, tr); box.scrollTop = tr.offsetTop - (box.clientHeight - tr.offsetHeight) / 2; tr.scrollIntoView({ block: party ? 'center' : 'nearest' }); /* in the middle of the list */
 });
 /* Up and Down move the marked line, Enter opens it. It also works from the search box of these reports. In the other lists a line is marked by a click, and from then on Up and Down move it */
@@ -1031,7 +1046,7 @@ document.addEventListener('keydown', e => {
   if (t.closest('[data-menu], .menu') || (enter && t.closest('button')) || (t.closest('input, select, textarea') && !search)) return;
   if (search) { clearTimeout(pending); draw.inventory(); } /* what was just typed counts at once */
   let l = $$('tbody tr', $(id)), i = l.findIndex(x => x.classList.contains('on')); if (i < 0) return; e.preventDefault();
-  if (enter) { if (!e.repeat) { l[i].focus({ preventScroll: true }); getSelection().removeAllRanges(); (l[i].querySelector('[data-act=viewRq], [data-act=editMaster]') || l[i]).click(); } return; }
+  if (enter) { if (!e.repeat) { l[i].focus({ preventScroll: true }); getSelection().removeAllRanges(); (l[i].querySelector('[data-act=viewRq], [data-act=editMaster], [data-act=editForecast]') || l[i]).click(); } return; }
   if (e.key === 'ArrowDown' && i === l.length - 1) { $(id).querySelector('.more')?.click(); l = $$('tbody tr', $(id)); }
   const to = l[e.key === 'ArrowDown' ? Math.min(i + 1, l.length - 1) : Math.max(i - 1, 0)]; mark(id, true, to); to.scrollIntoView({ block: 'nearest' });
 });
