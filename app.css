@@ -261,22 +261,22 @@ th{padding-top:10px!important;padding-bottom:14px!important;box-shadow:inset 0 -
 @media(max-width:600px){#rqTable:is([data-kind=product],[data-kind=forecast]) :is(th,td):is(:nth-child(3),:nth-child(4)),#rqTable[data-kind=forecast] :is(th,td):nth-child(5){display:none}}
 @media(max-width:600px){#fcTable :is(th,td):nth-child(4){display:none}}
 @media(max-width:480px){#rqMode.in{flex:1 1 100%}#rqFc.in{flex:1 1 180px}}
-/* PRINT: only the report goes to the printer, looking like the PDF. What stands in the margins is ours, so the browser does not put its own date and address there */
+/* PRINT: only the report goes to the printer, looking like the PDF. Lines and letters are pure black: an office printer makes thin lines of any lighter colour out of dots, and they vanish on paper. What stands in the margins is ours, so the browser does not put its own date and address there */
 #paper{display:none}
 @page tall{size:A4 portrait;margin:9mm 8mm 13mm;@top-center{content:" "}@bottom-left{content:"APEX METAL INDUSTRIES";font:8.5pt Inter,sans-serif;color:#5a5a5a}@bottom-center{content:" "}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8.5pt Inter,sans-serif;color:#5a5a5a}}
 @page land{size:A4 landscape;margin:9mm 8mm 13mm;@top-center{content:" "}@bottom-left{content:"APEX METAL INDUSTRIES";font:8.5pt Inter,sans-serif;color:#5a5a5a}@bottom-center{content:" "}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8.5pt Inter,sans-serif;color:#5a5a5a}}
 @media print{
 .printing,.printing body{background:#fff!important;margin:0!important;padding:0!important;height:auto!important;min-height:0!important;overflow:visible!important;display:block!important}
 .printing body>:not(#paper){display:none!important}
-.printing #paper{display:block;page:tall;color:var(--ink);font:9pt/1.35 Inter,"Noto Sans Bengali","Nirmala UI",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.printing #paper.land{page:land}
+.printing #paper{display:block;page:tall;color:#000;font:9pt/1.35 Inter,"Noto Sans Bengali","Nirmala UI",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.printing #paper.land{page:land}
 #paper .band{display:flex;justify-content:space-between;align-items:center;gap:6mm;padding:3.5mm 5mm;background:linear-gradient(100deg,#004d4d,#008080 55%,#12a594);color:#fff}#paper .band img{height:14mm;width:auto}#paper .band b{font-size:14pt;text-align:right}
 #paper .info{margin:0;border:0;border-radius:0;font-weight:500;padding:1.8mm 5mm;background:#dcf7f1;font-size:9pt}
-#paper .facts{display:flex;gap:3mm;margin-top:3.5mm}#paper .facts div{flex:1;padding:2mm 3.5mm;border:.3mm solid var(--edge);border-radius:2mm;background:var(--tint);color:var(--deep)}#paper .facts small{display:block;font-size:8pt;color:var(--mute)}#paper .facts b{font-size:12.5pt}#paper .facts div:last-child{background:var(--teal);border-color:var(--teal);color:#fff}#paper .facts div:last-child small{color:#fff}
+#paper .facts{display:flex;gap:3mm;margin-top:3.5mm}#paper .facts div{flex:1;padding:2mm 3.5mm;border:.35mm solid #000;border-radius:2mm;background:var(--tint);color:var(--deep)}#paper .facts small{display:block;font-size:8pt;color:#000}#paper .facts b{font-size:12.5pt}#paper .facts div:last-child{background:var(--teal);color:#fff}#paper .facts div:last-child small{color:#fff}
 #paper h3{margin:4mm 0 0;padding:2mm 3mm;background:var(--deep);color:#fff;font-size:10.5pt;break-inside:avoid;break-after:avoid}#paper table+h3{break-before:avoid}#paper h3+table{margin-top:0}
 #paper table{width:100%;margin:4mm 0 0;border-collapse:collapse;table-layout:fixed;font-size:9pt}
-#paper :is(th,td){position:static!important;padding:1.7mm 2mm!important;border:.2mm solid #b4dcdc;box-shadow:none!important;overflow-wrap:anywhere;font-size:9pt;line-height:1.3;vertical-align:middle;height:auto}
-#paper th{background:var(--teal);color:#fff;font-weight:700;text-align:center;white-space:normal}#paper th.bar{background:#006e6e;text-align:left;font-size:10pt;border-color:#006e6e}#paper th.bar.first{background:var(--teal);border-color:var(--teal)}
-#paper td{background:#fff;color:var(--ink);text-align:left}#paper td.c{text-align:center}#paper td.r{text-align:right}#paper tbody tr:nth-child(even) td{background:#f6fdfb}
+#paper :is(th,td){position:static!important;padding:1.7mm 2mm!important;border:.35mm solid #000!important;box-shadow:none!important;overflow-wrap:anywhere;font-size:9pt;line-height:1.3;vertical-align:middle;height:auto}
+#paper th{background:var(--teal);color:#fff;font-weight:700;text-align:center;white-space:normal}#paper th.bar{background:#006e6e;text-align:left;font-size:10pt}#paper th.bar.first{background:var(--teal)}
+#paper td{background:#fff;color:#000;text-align:left}#paper td.c{text-align:center}#paper td.r{text-align:right}#paper tbody tr:nth-child(even) td{background:#f6fdfb}
 #paper td.late{background:#fee2e2!important;color:#b91c1c;font-weight:700}#paper td.both{background:#fef3c7!important;color:#92400e;font-weight:700}#paper td.done{background:#d1fae5!important;color:#047857;font-weight:700}
 #paper .sum td{background:#ccfbf1!important;font-weight:700}#paper tr{break-inside:avoid}#paper .sum{break-before:avoid}#paper thead{display:table-header-group;break-after:avoid}
 }
