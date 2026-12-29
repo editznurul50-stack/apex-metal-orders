@@ -128,7 +128,7 @@ window.Reports = (() => {
       const fam = `Inter,"Noto Sans Bengali","Nirmala UI",sans-serif`, x = document.createElement('canvas').getContext('2d'); await Promise.all([500, 700].map(w => document.fonts.load(`${w} 40px Inter`))).catch(() => {});
       const measure = (t, bold, pt) => { x.font = `${bold ? 700 : 500} 100px ${fam}`; return x.measureText(t).width / 100 * pt * 25.4 / 72; }, size = fit(rep, 193.4, measure);
       box.querySelectorAll('.bar').forEach(b => { const w = measure(b.textContent, true, 10); if (w > 188) b.style.fontSize = Math.max(6, 1880 / w) + 'pt'; }); /* a long party name stays on one line too */
-      box.style.setProperty('--body', size.body + 'pt'); box.style.setProperty('--head', size.head + 'pt'); if (size.wrap) box.classList.remove('fit');
+      box.style.setProperty('--paper-body', size.body + 'pt'); box.style.setProperty('--paper-head', size.head + 'pt'); if (size.wrap) box.classList.remove('fit');
     }
     let at = 0; const all = box.querySelectorAll('table'); rep.parts.forEach(p => { const w = p.cols.reduce((t, c) => t + (c.w || 14), 0); p.sections.forEach(() => all[at++].querySelectorAll('col').forEach((c, i) => { c.style.width = (p.cols[i].w || 14) / w * 100 + '%'; })); });
     name = document.title; document.body.append(box); await box.querySelector('img').decode().catch(() => {});
