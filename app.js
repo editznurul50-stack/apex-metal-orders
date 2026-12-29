@@ -923,10 +923,14 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey 
 function askedPage() { const m = /^#(tab|ord|dl|rv|mas|inv|rq)=(\w+)$/.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search); return document.querySelector(`#head [data-${m[1]}="${m[2]}"]`); }
 /* one click of the mouse only marks a line, two open what is behind it. A finger opens it with one touch, and so does Enter */
 let finger = false, clicked = null; document.addEventListener('pointerdown', e => { finger = e.pointerType === 'touch'; }, true);
-document.addEventListener('mousedown', e => { if (e.detail > 1 && !finger && e.target.closest('tr.line') && !e.target.closest('button')) e.preventDefault(); }); /* the second click does not mark a word */
+const lineAt = e => { const l = e.target.closest('tbody tr'); return [l, l?.closest(LISTS + ', #winTable')]; };
+document.addEventListener('mousedown', e => {
+  if (finger || e.button) return; const [l, list] = lineAt(e); if (list && !l.matches('.on')) { if (list.id !== 'winTable') onlyIn(list); mark(list.id, false, l); } /* in one step: never two lines at a time */
+  if (e.detail > 1 && l?.matches('.line') && !e.target.closest('button')) e.preventDefault(); /* the second click does not mark a word */
+});
 document.addEventListener('click', e => {
   if ((e.ctrlKey || e.metaKey) && newTab(e)) return;
-  const l = e.target.closest('tbody tr'), list = l?.closest(LISTS + ', #winTable'); if (list) { if (list.id !== 'winTable') onlyIn(list); mark(list.id, !e.target.closest('button') && getSelection().isCollapsed, l); }
+  const [l, list] = lineAt(e); if (list) { if (list.id !== 'winTable') onlyIn(list); mark(list.id, !e.target.closest('button') && getSelection().isCollapsed, l); }
   let b = e.target.closest('button, tr.tap'); const again = l && clicked === l && e.detail === 2; clicked = l;
   if (list && e.detail && !finger && !e.target.closest('button')) { if (!again) return; b ||= l.querySelector('[data-act=viewRq]'); }
   if (!b) return; const d = b.dataset;
