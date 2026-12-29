@@ -120,11 +120,11 @@ dialog.side::backdrop{background:#02201f66}
 .toast:popover-open{inset:auto auto 22px 50%;margin:0;border:0}
 dialog.win{width:min(1120px,calc(100vw - 24px))}.win .head{flex-wrap:nowrap}.win h2{font-size:19px;overflow-wrap:anywhere}
 .wininfo{display:flex;flex-wrap:wrap;gap:10px 34px;align-items:center;background:var(--tint);border:1.5px solid var(--line);border-radius:12px;padding:11px 16px;margin:16px 0 12px}.wininfo small{display:block;font-size:12.5px;color:var(--mute)}
-dialog.win[open]{display:flex;flex-direction:column}.win>*{flex:none}#winTable{flex:0 1 auto;min-height:170px;display:flex;flex-direction:column}#winTable .scroll{max-height:none;min-height:0}#winTable .more{flex:none}.win .total{justify-content:flex-start}.win .total span:nth-child(4){margin-left:auto}
+dialog.win[open]{display:flex;flex-direction:column}.win>*{flex:none}#winTable{flex:0 1 auto;min-height:170px;display:flex;flex-direction:column}#winTable .scroll{max-height:none;min-height:0}#winTable .more{flex:none}
 @media(max-width:600px){dialog.win{padding:16px}.wininfo{gap:8px 22px;padding:10px 12px}
 :is(#oeTable,#dlTable,#winTable) :is(th,td){padding:9px 7px;font-size:13px}:is(#oeTable,#dlTable,#winTable) th{font-size:14.5px}:is(#oeTable,#dlTable,#winTable) .btn{padding:0 11px}
 #oeTable :is(th,td):is(:nth-child(1),:nth-child(3),:nth-child(4)){display:none}
-#winTable :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(6),:nth-child(7)),#winTable[data-kind=order] :is(th,td):is(:nth-child(8),:nth-child(9)){display:none}.win .total span:nth-child(4){margin-left:0}}
+#winTable :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(6),:nth-child(7)),#winTable[data-kind=order] :is(th,td):is(:nth-child(8),:nth-child(9)){display:none}}
 .lines span{display:block}
 /* completed and pending delivery: the marketer is the headline, as in the pending report. On a laptop the last delivery date is in the window, so names have room */
 #dlTable .empty{margin-top:8px}@media(min-width:601px){#dlTable .seller th:first-child{width:30%}#dlTable .seller :is(th,td):not(:first-child){padding-left:6px;padding-right:6px}}
@@ -284,3 +284,11 @@ th{padding-top:10px!important;padding-bottom:14px!important;box-shadow:inset 0 -
 }
 /* the serial number of the Stock Report */
 #stTable :is(th,td):first-child{width:64px}#stTable .sl{color:var(--mute)}#stTable tr:is(.on,.tap:active) .sl{color:var(--lite,var(--mute))}@media(max-width:600px){#stTable :is(th,td):first-child{width:44px;padding-left:6px;padding-right:6px}}
+/* the sums under a list stand in one thin line: how many, then the money in three steps. Where the line is narrow, the letters and the words get shorter first, and only then it takes a second line */
+:is(.total,.calc):has(.sumup){display:block;container-type:inline-size;padding-top:11px;padding-bottom:11px}.total:has(.sumup) .counts,.calc:has(.sumup) .counts{float:left}
+.counts{display:flex;flex-wrap:wrap;gap:3px 20px;font-weight:600}.total>.counts:only-child{float:none}
+.sumup{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px 0;font-weight:500;font-variant-numeric:tabular-nums;color:#cbd5e1}.sumup span{white-space:nowrap;padding:0 14px;border-left:1px solid #ffffff38}.sumup span:last-child{padding-right:0}.sumup i{font-style:normal}
+.sumup b{color:#fff;font-weight:700}.sumup .off b{color:#fcd34d}.sumup .net{color:#fff;font-weight:700}.sumup .net b{color:#5eead4}
+@container (max-width:740px){.counts,.sumup{font-size:12.5px;line-height:1.6}.counts{gap:3px 10px}.sumup span{padding:0 7px}.sumup i{display:none}}
+/* on a phone the three steps stand side by side, each with its name over the number */
+@container (max-width:470px){.counts{float:none!important;margin-bottom:5px}.sumup{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;font-size:11.5px;line-height:1.4}.sumup span{padding:0 0 0 9px}.sumup span:first-child{padding-left:0;border-left:0}.sumup b{display:block;font-size:14px}}
