@@ -199,7 +199,7 @@ const rowsOf = {
   },
   stock() {
     const b = $('stTo').value || '9999'; /* the stock at the end of the To date. Opening, receives and sales are in the window of the product */
-    return view().products.filter(p => has($('stSearch').value, p.code, p.name)).map(p => ({ ...p, closing: r3(p.opening + sum(p.recv.filter(r => r.receive_date <= b), r => +r.qty) - sum(p.out.filter(d => d.delivery_date <= b), d => +d.qty)) }));
+    return view().products.filter(p => has($('stSearch').value, p.code, p.name)).map((p, i) => ({ ...p, sl: i + 1, closing: r3(p.opening + sum(p.recv.filter(r => r.receive_date <= b), r => +r.qty) - sum(p.out.filter(d => d.delivery_date <= b), d => +d.qty)) }));
   }
 };
 /* finish goods: everything received on one date under one voucher number is one line of the list */
@@ -388,7 +388,7 @@ const draw = {
       $('pmTable').innerHTML = m.one ? table('movement', [[m.monthly ? 'Month' : 'Date', 'l', r => m.monthly ? monthName(r.key) : dmy(r.key), 'nw'], ...cols, ['Stock After', 'c', r => q(r.stock, r.stock > 0 ? 't' : 'p')]], m.one.rows, 'Nothing was received or sold in these dates.')
         : table('movement', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ...cols, ['Closing Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')], ['Action', 'c', p => btn('VIEW', 'viewProduct', p.id)]], m.list, 'Nothing was received or sold in these dates.');
     }
-    if (inv === 'stock') { $('stNote').textContent = $('stTo').value ? `Stock at the end of ${dmy($('stTo').value)}.` : 'Showing all dates.'; $('stNote').textContent += ' Press a product to see its opening stock, receives and sales.' + (matchMedia('(pointer:fine)').matches ? ' Type a code on the keyboard to go to it. Keys: Up, Down and Enter.' : ''); const held = $('stTable').contains(document.activeElement); $('stTable').innerHTML = table('stock', [['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.', 'viewStock'); mark('stTable', held); }
+    if (inv === 'stock') { $('stNote').textContent = $('stTo').value ? `Stock at the end of ${dmy($('stTo').value)}.` : 'Showing all dates.'; $('stNote').textContent += ' Press a product to see its opening stock, receives and sales.' + (matchMedia('(pointer:fine)').matches ? ' Type a code on the keyboard to go to it. Keys: Up, Down and Enter.' : ''); const held = $('stTable').contains(document.activeElement); $('stTable').innerHTML = table('stock', [['SL', 'c', p => p.sl, 'sl'], ['Code', 'l', code], ['Product Name', 'l', p => esc(p.name)], ['Current Stock', 'c', p => q(p.closing, p.closing > 0 ? 't' : 'p')]], rowsOf.stock(), 'No products here.', 'viewStock'); mark('stTable', held); }
   },
   master() {
     const v = view(), w = masters[mas], rows = masterRows(), all = v[mas].length;
@@ -732,7 +732,8 @@ const reports = {
     if (m.one) return { ...rep, n: m.one.rows.length, file: 'Product_Report_' + m.one.code.replace(/[^\w-]+/g, '_'), parts: [{ heading, cols: [C(m.monthly ? 'Month' : 'Date', 24, 'c'), C('Received', 18, 'c'), C('Sales', 18, 'c'), C('Stock After', 20, 'c')], sections: [{ rows: m.one.rows.map(r => [m.monthly ? monthName(r.key) : dmy(r.key), r.receive, r.sold, r.stock]), total: ['TOTAL', m.receive, m.sold, m.closing] }] }] };
     return { ...rep, n: m.list.length, file: 'Product_Report', parts: [{ heading, cols: [C('Code', 14, 'c'), C('Product Name', 44), C('Received', 14, 'c'), C('Sales', 14, 'c'), C('Closing Stock', 16, 'c')], sections: [{ rows: m.list.map(p => [p.code, p.name, p.receive, p.sold, p.closing]), total: ['', 'TOTAL', sum(m.list, p => p.receive), sum(m.list, p => p.sold), ''] }] }] };
   },
-  stock() { const r = rowsOf.stock(), a = $('stFrom').value, b = $('stTo').value; return { n: r.length, title: 'STOCK REPORT', file: 'Stock_Report', info: `${a || b ? `From ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : 'All dates'} | Total Products: ${r.length}`, parts: [{ cols: [C('Code', 14, 'c'), C('Product Name', 42), C('Current Stock', 17, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.closing]) }] }] }; },
+  /* the serial number stands on paper, not in Excel */
+  stock(kind) { const r = rowsOf.stock(), sl = kind !== 'xlsx', a = $('stFrom').value, b = $('stTo').value; return { n: r.length, title: 'STOCK REPORT', file: 'Stock_Report', info: `${a || b ? `From ${dmy(a) || 'start'} to ${dmy(b) || 'now'}` : 'All dates'} | Total Products: ${r.length}`, parts: [{ cols: [...(sl ? [C('SL', 7, 'c')] : []), C('Code', 14, 'c'), C('Product Name', 42), C('Current Stock', 17, 'c')], sections: [{ rows: r.map(p => [...(sl ? [p.sl] : []), p.code, p.name, p.closing]) }] }] }; },
   template() { const r = view().products; return { n: r.length, plain: true, title: 'OPENING', file: 'Opening_Template', parts: [{ cols: [C('PRODUCT CODE', 18), C('PRODUCT NAME', 42), C('OPENING QTY', 16, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.opening]) }] }] }; },
   forecast() { const r = view().products; return { n: r.length, plain: true, title: 'FORECAST', file: 'Forecast_Template', parts: [{ cols: [C('PRODUCT CODE', 18), C('PRODUCT NAME', 42), C('FORECAST QTY', 16, 'c')], sections: [{ rows: r.map(p => [p.code, p.name, p.forecast]) }] }] }; },
   /* the list that is open, with its search */
@@ -748,7 +749,7 @@ function withComments(rep) {
   rep.parts.forEach(p => { p.cols.find(c => c.h === 'Product Name').room = view().products.map(x => x.name); p.cols.push({ ...C('Comments', 0), fixed: p.cols[0].h === 'SL' ? 25.5 : 27 }); p.sections.forEach(s => { s.rows.forEach(r => r.push('')); s.total?.push(''); }); });
 }
 async function output(kind, name, b) {
-  const rep = reports[name](); if (!rep.n) return toast('There is nothing to export.', true); rep.file += '_' + today(); b.disabled = true; if (name === 'requisition' && kind !== 'xlsx') withComments(rep);
+  const rep = reports[name](kind); if (!rep.n) return toast('There is nothing to export.', true); rep.file += '_' + today(); b.disabled = true; if (name === 'requisition' && kind !== 'xlsx') withComments(rep);
   if (kind === 'print' && window.ApexPhone) { kind = 'pdf'; toast('The PDF is being saved. Press OPEN, then print it from there.'); } /* the Android app cannot print by itself */
   try { if (kind === 'pdf' && /[^\u0000-\u024f\u2010-\u2026]/.test(JSON.stringify(rep.parts))) toast('Bangla letters do not print in the PDF. Use EXCEL for those.', true); await Reports[kind](rep); } catch (e) { toast(why(e), true); } finally { b.disabled = false; }
 }

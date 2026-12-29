@@ -44,7 +44,7 @@ th{position:sticky;top:0;background:var(--teal);color:#fff;font-size:15px;font-w
 td{padding:9px 12px;border-top:1px solid #d9ede9;font-weight:500}td+td{border-left:1px solid #d9ede9}
 .c{text-align:center}.r{text-align:right}td.c,td.r{font-variant-numeric:tabular-nums}td.nw{white-space:nowrap}td .row{flex-wrap:nowrap;justify-content:center}
 .code{color:#0b7272;font-weight:700}/* a quantity stands plainly in its cell; its colour says what it is: red still to come, teal in stock or ordered, green done, amber gone out */
-.q{font-weight:700;font-size:1.05em;white-space:nowrap}
+.q{font-weight:700;font-size:1.05em;line-height:1;white-space:nowrap}
 .q.p{color:var(--red)}.q.t{color:#0b7272}.q.l{color:#0f5f59}.q.g{color:var(--green)}.q.a{color:var(--amber)}
 .note{display:inline-block;background:var(--amberbg);color:var(--amber);border-radius:7px;padding:1px 9px;font-size:13px;margin-top:3px}
 .total{background:var(--slate);color:#fff;border-radius:12px;border-left:5px solid var(--teal);padding:13px 16px;margin-top:12px;font-weight:700;display:flex;flex-wrap:wrap;gap:4px 24px;justify-content:space-between}.total b{color:#5eead4}
@@ -281,3 +281,5 @@ th{padding-top:10px!important;padding-bottom:14px!important;box-shadow:inset 0 -
 #paper td.late{background:#fee2e2!important;color:#b91c1c;font-weight:700}#paper td.both{background:#fef3c7!important;color:#92400e;font-weight:700}#paper td.done{background:#d1fae5!important;color:#047857;font-weight:700}
 #paper.fit :is(th:not(.bar),td){padding-left:.5mm!important;padding-right:.5mm!important;white-space:nowrap}#paper.fit td.l{padding-left:1.5mm!important}#paper .sum td{background:#ccfbf1!important;font-weight:700}#paper tr{break-inside:avoid}#paper .sum{break-before:avoid}#paper thead{display:table-header-group;break-after:avoid}
 }
+/* the serial number of the Stock Report */
+#stTable :is(th,td):first-child{width:64px}#stTable .sl{color:var(--mute)}#stTable tr:is(.on,.tap:active) .sl{color:#fff}@media(max-width:600px){#stTable :is(th,td):first-child{width:44px;padding-left:6px;padding-right:6px}}
