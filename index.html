@@ -10,9 +10,9 @@
 <title>APEX Metal Industries</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://kkdvbwsoqkfrgbwdxeyg.supabase.co" crossorigin>
-<link rel="stylesheet" href="app.css?v=0b7914a0e0">
+<link rel="stylesheet" href="app.css?v=34d08805b9">
 <link rel="stylesheet" href="phone.css?v=c6261f7299">
-<meta name="files" content="6afe33344b">
+<meta name="files" content="b23d13479f">
 <script src="config.js?v=043fe64b68"></script>
 <script src="start.js?v=260518ca73"></script>
 </head>
@@ -51,7 +51,7 @@
   <button data-menu="sales" aria-controls="menu-sales" aria-expanded="false">SALES</button><button data-menu="inventory" aria-controls="menu-inventory" aria-expanded="false">INVENTORY</button><button data-tab="backup">BACKUP</button>
 </nav>
 <div id="menu-sales" class="menu mega" role="group" aria-label="Sales" hidden>
-  <div class="grp" role="group" aria-label="Entry Manager"><button data-fold aria-expanded="false"><b>Entry Manager</b></button><div class="sub" hidden><button data-ord="entry"><b>Order Entry</b></button><button data-dl="entry"><b>Delivery Entry</b></button></div></div>
+  <div class="grp" role="group" aria-label="Entry Manager"><button data-fold aria-expanded="false"><b>Entry Manager</b></button><div class="sub" hidden><button data-ord="entry"><b>Order Entry</b></button><button data-dl="entry"><b>Delivery Entry</b></button><button data-dl="deliver"><b>Pending Delivery</b></button></div></div>
   <div class="grp" role="group" aria-label="Report Manager"><button data-fold aria-expanded="false"><b>Report Manager</b></button><div class="sub" hidden><button data-ord="list"><b>Order List</b></button><button data-dl="completed"><b>Completed Delivery</b></button><button data-dl="pending"><b>Pending Delivery</b></button><button data-rv="grouped"><b>Marketer Wise Pending</b></button><button data-rv="summary"><b>Product Wise Pending</b></button><button data-tab="history"><b>Order History</b></button></div></div>
   <div class="grp" role="group" aria-label="Edit Manager"><button data-fold aria-expanded="false"><b>Edit Manager</b></button><div class="sub" hidden><button data-ord="edit"><b>Edit Order</b></button><button data-dl="edit"><b>Edit Delivery</b></button><button data-mas="parties"><b>Edit Customer</b></button><button data-mas="marketers"><b>Edit Marketer</b></button></div></div>
 </div>
@@ -161,7 +161,7 @@
 </main>
 </div>
 
-<dialog id="win" class="win" aria-labelledby="winTitle"><div class="head"><h2 id="winTitle"></h2><button type="button" class="x" data-act="closeWin" aria-label="Close"></button></div><div id="winInfo" class="wininfo"></div><div id="winTiles" class="tiles gap"></div><div id="winTable"></div><div id="winTotal" class="total"></div></dialog>
+<dialog id="win" class="win" aria-labelledby="winTitle"><div class="head"><h2 id="winTitle"></h2><button type="button" class="x" data-act="closeWin" aria-label="Close"></button></div><div id="winInfo" class="wininfo"></div><div id="winTiles" class="tiles gap"></div><div id="winTable"></div><div id="winTotal" class="total"></div><form id="fWin" class="give" hidden novalidate><label>Delivery Date<input type="date" id="wDate" class="in"></label><p class="err" role="alert"></p><button class="btn">CONFIRM DELIVERY</button></form></dialog>
 <dialog id="dlg"></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
 <input type="file" id="files" accept=".json,.txt,.xlsx" multiple hidden>
@@ -172,6 +172,6 @@
 <script src="oldapp.js?v=2d71221846"></script>
 <script src="master.js?v=0868b72ae8"></script>
 <script src="phone.js?v=d7bff5c534"></script>
-<script src="app.js?v=309183312c"></script>
+<script src="app.js?v=72cbc92b65"></script>
 </body>
 </html>

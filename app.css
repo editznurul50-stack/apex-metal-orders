@@ -292,3 +292,10 @@ th{padding-top:10px!important;padding-bottom:14px!important;box-shadow:inset 0 -
 @container (max-width:740px){.counts,.sumup{font-size:12.5px;line-height:1.6}.counts{gap:3px 10px}.sumup span{padding:0 7px}.sumup i{display:none}}
 /* on a phone the three steps stand side by side, each with its name over the number */
 @container (max-width:470px){.counts{float:none!important;margin-bottom:5px}.sumup{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;font-size:11.5px;line-height:1.4}.sumup span{padding:0 0 0 9px}.sumup span:first-child{padding-left:0;border-left:0}.sumup b{display:block;font-size:14px}}
+/* Pending Delivery of the Entry Manager: the boxes beside the order quantity, and the date with the button under the list */
+#winTable .in{appearance:textfield;width:112px;min-height:38px;padding:5px 10px;text-align:center;font-weight:700}#winTable[data-kind=deliver] td{padding-top:6px;padding-bottom:6px}.in.bad{border-color:#b91c1c;box-shadow:0 0 0 3px #b91c1c29}
+.give{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 16px;margin-top:14px}.give label{margin:0;width:190px}.give .err{flex:1 1 200px;margin:0;align-self:center}.give .btn{min-height:46px;padding:0 26px;margin-left:auto}.side .give{flex-direction:row;min-height:0;padding:0}
+@media(max-width:600px){#winTable[data-kind=deliver] :is(th,td){display:table-cell}#winTable[data-kind=deliver] :is(th,td):nth-child(3),#winTable[data-kind=deliver][data-part=true] :is(th,td):is(:nth-child(4),:nth-child(5)){display:none}#winTable .in{width:76px;padding:5px 6px}
+.give{gap:10px}.give label{flex:1 1 130px;width:auto}.give .in{padding:9px 9px;font-size:15px}.give .btn{flex:1 1 170px;padding:0 12px}.give .err{order:-1;flex:1 1 100%}.give .err:empty{display:none}}
+@media(max-width:380px){#winTable[data-kind=deliver] :is(th,td){padding-left:4px;padding-right:4px;font-size:12px}#winTable[data-kind=deliver] th{font-size:13px}#winTable .in{width:62px;font-size:15px}}
+#winTable .in::-webkit-inner-spin-button{appearance:none;margin:0}

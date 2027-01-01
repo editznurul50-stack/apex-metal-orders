@@ -166,7 +166,7 @@ const rowsOf = {
     return view().orders.filter(o => o.pend > 0 && (!mk || o.marketer_id === mk) && (!a || o.date >= a) && (!b || o.date <= b) && has(s, o.party, o.code, o.name, o.marketer)).sort(by);
   },
   /* product by product: what is fully delivered is in Completed Delivery at once, the rest of the same order stays in Pending Delivery */
-  delivery: () => view().orders.filter(o => (dl === 'edit' || o.pend > 0 === (dl === 'pending')) && has($('dlSearch').value, o.party, o.marketer, o.code, o.name)).reverse(),
+  delivery: () => view().orders.filter(o => (dl === 'edit' || o.pend > 0 === (dl !== 'completed')) && has($('dlSearch').value, o.party, o.marketer, o.code, o.name)).reverse(),
   report: () => view().orders.filter(o => o.pend > 0 && pick('rMarketer', 'rParty')(o)),
   history: () => view().orders.filter(pick('hMarketer', 'hParty')).sort((a, b) => up(b.date, a.date) || b.i - a.i),
   receive() { const a = $('fgFrom').value, b = $('fgTo').value; return received().filter(r => (!a || r.receive_date >= a) && (!b || r.receive_date <= b) && has($('fgSearch').value, r.code, r.name, r.voucher_no)); },
@@ -296,10 +296,39 @@ function voucherWin() {
   $('winTable').innerHTML = table('win', [['Code', 'l', x => `<span class="code">${esc(x.code)}</span>`, 'nw'], ['Product Name', 'l', x => esc(x.name)], [slip ? 'Received' : 'Qty', 'c', x => q(x.qty, slip ? 'g' : 't')], ...(slip ? [] : [['Action', 'c', x => `<div class="row">${btn('EDIT', 'editReceive', x.id)}${btn('X', 'delReceive', x.id, 'red')}</div>`]])], v.rows, '', slip && (() => null));
   $('winTotal').innerHTML = `<span>Total Qty: <b>${num(v.qty)}</b></span>`; return true;
 }
+/* Pending Delivery of the Entry Manager: all products of one order that are still to deliver, each with a box for what goes out now. The boxes start with everything that is pending, as far as the stock goes.
+   A box that was not changed follows the pending quantity and the stock, also when another computer changes them. What was typed stays */
+function openDeliver(key) { win = { kind: 'deliver', key, qty: new Map(), own: new Set(), ids: new Map() }; limits.win = Infinity; $('fWin').querySelector('.err').textContent = ''; drawWin(); if (win && !finger) $('winTable').querySelector('[data-dq]')?.focus(); }
+const toDeliver = () => (view().bills.get(win.key) || []).filter(o => o.pend > 0), boxQty = o => Number(win.qty.get(o.id)) || 0;
+function deliverWin() {
+  const rows = toDeliver(); if (!rows.length) return false; const [b] = bills(rows), some = rows.some(o => o.del > 0), left = new Map(), stock = o => view().prods.get(o.product_id)?.stock || 0;
+  rows.forEach(o => { const have = left.get(o.product_id) ?? stock(o); if (!win.own.has(o.id)) win.qty.set(o.id, String(Math.max(0, Math.min(o.pend, have)))); left.set(o.product_id, r3(have - boxQty(o))); });
+  $('winTitle').textContent = b.party; $('winTiles').innerHTML = ''; $('winTotal').hidden = false; $('winTable').dataset.part = some;
+  $('winInfo').innerHTML = [['Order Date', dmy(b.date)], ['Marketer', b.marketer], ['Products', items(b)], ...(b.last ? [['Last Delivery', dmy(b.last)]] : [])].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('');
+  const html = table('win', [['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'], ['Product Name', 'l', o => `${esc(o.name)}${note(o)}<small class="under">Stock ${num(stock(o))}${some ? `<br>Order ${num(o.qty)}<br>Delivered ${num(o.del)}` : ''}</small>`], ['Stock', 'c', o => q(stock(o), stock(o) < o.pend ? 'p' : 'l')], ['Order Qty', 'c', o => q(o.qty, 't')], ...(some ? [['Delivered', 'c', o => q(o.del, 'l')], ['Pending', 'c', o => q(o.pend, 'p')]] : []), ['Delivery Qty', 'c', o => `<input class="in" type="number" inputmode="decimal" min="0" step="any" data-dq="${esc(o.id)}" aria-label="Delivery Qty of ${esc(o.code)}">`]], rows, '');
+  if (html !== win.html) { const was = document.activeElement.dataset.dq; win.html = html; $('winTable').innerHTML = html; if (was) $$('[data-dq]', $('winTable')).find(x => x.dataset.dq === was)?.focus(); } /* not drawn again under the fingers */
+  $$('[data-dq]', $('winTable')).forEach(x => { const v = win.qty.get(x.dataset.dq); if (x.value !== v && !x.validity.badInput) x.value = v; }); deliverSum(); return true;
+}
+/* why the boxes cannot be saved as they are: [the line, the reason], or nothing */
+function deliverWrong(rows) {
+  const out = new Map();
+  for (const o of rows) {
+    const n = boxQty(o), box = $$('[data-dq]', $('winTable')).find(x => x.dataset.dq === o.id), all = r3((out.get(o.product_id) || 0) + n), have = view().prods.get(o.product_id)?.stock || 0; out.set(o.product_id, all);
+    if (box?.validity.badInput || n < 0) return [o, `Enter the delivery quantity of ${o.code}. Enter 0 if it is not delivered now.`];
+    if (n > o.pend) return [o, `Only ${num(o.pend)} pcs of ${o.code} are pending.`];
+    if (n > 0 && all > have) return [o, have > 0 ? `Only ${num(have)} pcs of ${o.code} are in stock.` : `${o.code} is not in stock. Enter 0.`];
+  }
+}
+function deliverSum() {
+  const rows = toDeliver(), now = sum(rows, boxQty), all = sum(rows, o => o.pend), bad = deliverWrong(rows)?.[0].id;
+  $$('[data-dq]', $('winTable')).forEach(x => x.classList.toggle('bad', x.dataset.dq === bad));
+  $('winTotal').innerHTML = `<span>Pending Qty: ${num(all)}</span><span>Delivery Now: <b>${num(now)}</b></span><span>Left After: ${num(Math.max(0, all - now))}</span>`;
+}
 /* the window of one order stays open while its products are changed, and shows every change */
 let win = null;
 function drawWin() {
-  if (!win) return; const d = $('win'), y = win.y ?? (d.querySelector('.scroll')?.scrollTop || 0), focus = win.y !== undefined || !d.open || $('winTable').contains(document.activeElement), show = () => { if (!d.open) d.showModal(); const s = d.querySelector('.scroll'); if (s) s.scrollTop = y; mark('winTable', focus); }; win.y = undefined; $('winTable').dataset.kind = win.kind;
+  if (!win) return; const d = $('win'), y = win.y ?? (d.querySelector('.scroll')?.scrollTop || 0), focus = win.y !== undefined || !d.open || $('winTable').contains(document.activeElement), show = () => { if (!d.open) d.showModal(); const s = d.querySelector('.scroll'); if (s) s.scrollTop = y; mark('winTable', focus); }; win.y = undefined; $('winTable').dataset.kind = win.kind; $('fWin').hidden = win.kind !== 'deliver';
+  if (win.kind === 'deliver') return deliverWin() ? show() : shutWin();
   if (win.kind === 'history') return historyWin() ? show() : shutWin();
   if (win.kind === 'pending') return pendingWin() ? show() : shutWin();
   if (win.kind === 'stock') return stockWin() ? show() : shutWin();
@@ -342,11 +371,11 @@ const draw = {
   },
   delivery() {
     $('fDelivery').hidden = dl !== 'entry'; $('dlList').hidden = dl === 'entry'; if (dl === 'entry') return pendingProducts();
-    const edit = dl === 'edit', pend = dl !== 'completed', all = deliveries(), g = all.flatMap(m => m.list), n = limits.delivery || 40;
-    $('dlTitle').textContent = { pending: 'Pending Delivery', completed: 'Completed Delivery', edit: 'Edit Delivery' }[dl]; $$('.xl, .pdf, .prn', $('dlList')).forEach(b => b.hidden = edit);
+    const edit = dl === 'edit', give = dl === 'deliver', pend = dl !== 'completed', all = deliveries(), g = all.flatMap(m => m.list), n = limits.delivery || 40;
+    $('dlTitle').textContent = { deliver: 'Pending Delivery', pending: 'Pending Delivery', completed: 'Completed Delivery', edit: 'Edit Delivery' }[dl]; $$('.xl, .pdf, .prn', $('dlList')).forEach(b => b.hidden = edit || give);
     $('dlCount').textContent = `${many(g.length, 'Order')}, ${many(sum(g, b => b.rows.length), 'Product')}`; $('dlTable').dataset.kind = pend ? 'pending' : dl;
     const cols = [['Party Name', 'l', b => `<b>${esc(b.party)}</b><small class="under">${dmy(b.date)}<br>Products: ${items(b)}</small>`], ['Order Date', 'c', b => dmy(b.date), 'nw'], ['Products', 'c', b => q2(items(b))], ['Order Qty', 'c', b => q(b.qty, 't')], ['Del Qty', 'c', b => q(b.del, pend ? 'l' : 'g')], ...(pend ? [['Pend Qty', 'c', b => q(b.pend, 'p')]] : []), ['Last Delivery', 'c', b => dmy(b.last) || none, 'nw'], ['Action', 'c', b => btn(edit ? 'EDIT' : 'VIEW', 'viewDelivery', b.key)]];
-    $('dlTable').innerHTML = all.slice(0, n).map(m => `<div class="group seller"><div class="gh"><div><small>Marketer</small><h3>${esc(m.marketer)}</h3></div><div class="sums"><span><small>Orders</small><b>${num(m.list.length)}</b></span><span><small>Delivered</small><b>${num(m.del)}</b></span>${pend ? `<span><small>Pending Qty</small><b>${num(m.pend)}</b></span>` : ''}</div></div>${table('dl:' + dl + m.id, cols, m.list, '')}</div>`).join('') + (all.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="delivery">SHOW MORE (${num(all.length - n)} left)</button>` : '') || `<p class="empty">${edit ? 'No orders here.' : `No ${dl} deliveries here.`}</p>`;
+    $('dlTable').innerHTML = all.slice(0, n).map(m => `<div class="group seller"><div class="gh"><div><small>Marketer</small><h3>${esc(m.marketer)}</h3></div><div class="sums"><span><small>Orders</small><b>${num(m.list.length)}</b></span><span><small>Delivered</small><b>${num(m.del)}</b></span>${pend ? `<span><small>Pending Qty</small><b>${num(m.pend)}</b></span>` : ''}</div></div>${table('dl:' + dl + m.id, cols, m.list, '')}</div>`).join('') + (all.length > n ? `<button type="button" class="btn sm more" data-act="more" data-id="delivery">SHOW MORE (${num(all.length - n)} left)</button>` : '') || `<p class="empty">${edit ? 'No orders here.' : `No ${give ? 'pending' : dl} deliveries here.`}</p>`;
   },
   report() {
     $('repTitle').textContent = repView === 'summary' ? 'Product Wise Pending' : 'Marketer Wise Pending'; const r = rowsOf.report();
@@ -506,6 +535,17 @@ const forms = {
     const got = [].concat(await run(sb.rpc('apex_deliver', { p_party: pa.id, p_product: pr, p_qty: qty, p_date: d }))); put('deliveries', got); $('dQty').value = '';
     const full = got.some(x => view().orders.find(o => o.id === x?.order_id)?.pend <= 0); return full ? 'Delivery saved. This product is now in Completed Delivery.' : 'Delivery saved';
   },
+  /* all products of the window in one request: it saves all of them or none. Each line keeps its own id, so pressing again after a lost connection cannot save it twice */
+  fWin: async () => {
+    const w = win, rows = toDeliver(), date = $('wDate').value, party = rows[0]?.party, wrong = deliverWrong(rows); if (wrong) { $$('[data-dq]', $('winTable')).find(x => x.dataset.dq === wrong[0].id)?.focus(); throw new Error(wrong[1]); }
+    const give = rows.filter(o => boxQty(o) > 0); need(give.length, 'Enter the quantity of at least one product.'); need(date, 'Select the delivery date.', 'wDate'); need(date <= today(), 'The delivery date is in the future.', 'wDate');
+    const sent = give.map(o => { if (!w.ids.has(o.id)) w.ids.set(o.id, crypto.randomUUID()); return { id: w.ids.get(o.id), order_id: o.id, delivery_date: date, qty: boxQty(o) }; }), { data, error } = await sb.from('apex_deliveries').insert(sent).select();
+    if (error) {
+      if (error.code !== '23505') throw error; await loadAll(); const there = sent.filter(x => DB.deliveries.has(x.id)), same = x => { const d = DB.deliveries.get(x.id); return d && +d.qty === x.qty && d.delivery_date === x.delivery_date; };
+      if (!sent.every(same)) { w.ids.clear(); there.forEach(x => { w.qty.set(x.order_id, '0'); w.own.add(x.order_id); }); throw new Error(`${many(there.length, 'product')} of this delivery was saved before. Check the quantities, then press CONFIRM DELIVERY again for the rest.`); }
+    } else put('deliveries', data);
+    if (win === w) shutWin(); return `Delivery saved: ${party}, ${many(sent.length, 'product')}, ${num(sum(sent, x => x.qty))} pcs.${view().bills.get(w.key)?.some(o => o.pend > 0) ? '' : ' This order is now in Completed Delivery.'}`;
+  },
   fReceive: async () => {
     const pr = combos.fgProduct.get(), qty = nq('fgQty'), d = $('fgDate').value;
     need(pr, 'Select a product.', 'fgProduct'); need(qty > 0, 'Enter the quantity.', 'fgQty'); need(d <= today(), 'The date is in the future.', 'fgDate');
@@ -534,7 +574,7 @@ const act = {
     if (w) await Promise.race([new Promise(ok => { const m = new MessageChannel(); m.port1.onmessage = ok; w.postMessage('refresh', [m.port2]); }), new Promise(ok => setTimeout(ok, 10000))]);
     location.reload();
   },
-  close: shut, closeWin: backWin, viewNeeds(key) { if (String(getSelection()).trim()) return; win = { kind: 'needs', key, y: 0 }; at.winTable = ''; delete limits.win; drawWin(); }, viewNeed(key) { const p = win.key, o = view().bills.get(key)?.find(o => o.product_id === p); if (o) { at.winTable = key; opened('order', key, o.id); } }, viewOrder(key) { win = { kind: 'order', key, edit: ord === 'edit' }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewStock(key) { if (String(getSelection()).trim()) return; win = { kind: 'stock', key, y: 0 }; at.winTable = ''; delete limits.win; drawWin(); }, viewBill(id) { const o = view().orders.find(x => x.id === id); if (o) opened('bill', o.bill, id); }, viewSlip(id) { const r = DB.receives.get(id); if (r) opened('slip', voucherKey(r), id); }, viewRq(key) { win = { kind: 'requisition', key }; at.winTable = ''; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: inv === 'editReceive' ? 'receive' : 'slip', key }; at.winTable = ''; delete limits.win; drawWin(); }, viewDelivery(key) { win = { kind: 'delivery', key, pend: dl === 'pending', edit: dl === 'edit' }; delete limits.win; drawWin(); },
+  close: shut, closeWin: backWin, viewNeeds(key) { if (String(getSelection()).trim()) return; win = { kind: 'needs', key, y: 0 }; at.winTable = ''; delete limits.win; drawWin(); }, viewNeed(key) { const p = win.key, o = view().bills.get(key)?.find(o => o.product_id === p); if (o) { at.winTable = key; opened('order', key, o.id); } }, viewOrder(key) { win = { kind: 'order', key, edit: ord === 'edit' }; delete limits.win; drawWin(); }, viewHistory(key) { win = { kind: 'history', key }; delete limits.win; drawWin(); }, viewPending(key) { win = { kind: 'pending', key }; delete limits.win; drawWin(); }, viewStock(key) { if (String(getSelection()).trim()) return; win = { kind: 'stock', key, y: 0 }; at.winTable = ''; delete limits.win; drawWin(); }, viewBill(id) { const o = view().orders.find(x => x.id === id); if (o) opened('bill', o.bill, id); }, viewSlip(id) { const r = DB.receives.get(id); if (r) opened('slip', voucherKey(r), id); }, viewRq(key) { win = { kind: 'requisition', key }; at.winTable = ''; delete limits.win; drawWin(); }, viewVoucher(key) { win = { kind: inv === 'editReceive' ? 'receive' : 'slip', key }; at.winTable = ''; delete limits.win; drawWin(); }, viewDelivery(key) { if (dl === 'deliver') return openDeliver(key); win = { kind: 'delivery', key, pend: dl === 'pending', edit: dl === 'edit' }; delete limits.win; drawWin(); },
   more(k) { limits[k] = (limits[k] || first(k)) * 3; render(); },
   toSetup() { $('fLogin').hidden = true; $('fSetup').hidden = false; $('suCode').focus(); }, toLogin() { $('fLogin').hidden = false; $('fSetup').hidden = true; },
   clearOe() { ['oeSearch', 'oeMarketer', 'oeFrom', 'oeTo'].forEach(i => $(i).value = ''); $('oeDate').value = 'all'; $('oeSort').value = 'new'; render(); },
@@ -866,7 +906,7 @@ document.addEventListener('keydown', e => {
    The user chooses the keys. They are kept with the account, so they are the same on every computer.
    A key is remembered by its place on the keyboard (KeyO), so it also works while a Bangla keyboard is on. */
 const JOBS = [
-  ['Sales: Entry Manager', [['order', 'Order Entry', '[data-ord=entry]', () => $(combos.oParty.get() ? 'oProduct' : 'oMarketer').focus()], ['delivery', 'Delivery Entry', '[data-dl=entry]', () => $(combos.dParty.get() ? 'dProduct' : 'dMarketer').focus()]]],
+  ['Sales: Entry Manager', [['order', 'Order Entry', '[data-ord=entry]', () => $(combos.oParty.get() ? 'oProduct' : 'oMarketer').focus()], ['delivery', 'Delivery Entry', '[data-dl=entry]', () => $(combos.dParty.get() ? 'dProduct' : 'dMarketer').focus()], ['deliver', 'Pending Delivery', '[data-dl=deliver]']]],
   ['Sales: Report Manager', [['orderList', 'Order List', '[data-ord=list]'], ['completed', 'Completed Delivery', '[data-dl=completed]'], ['pendingList', 'Pending Delivery', '[data-dl=pending]'], ['grouped', 'Marketer Wise Pending', '[data-rv=grouped]'], ['summary', 'Product Wise Pending', '[data-rv=summary]'], ['history', 'Order History', '[data-tab=history]']]],
   ['Sales: Edit Manager', [['editOrder', 'Edit Order', '[data-ord=edit]'], ['editDelivery', 'Edit Delivery', '[data-dl=edit]'], ['parties', 'Edit Customer', '[data-mas=parties]'], ['addParty', 'Add New Party', '[data-mas=parties]', () => act.addMaster('')], ['marketers', 'Edit Marketer', '[data-mas=marketers]'], ['addMarketer', 'Add New Marketer', '[data-mas=marketers]', () => act.addMaster('')]]],
   ['Inventory: Entry Manager', [['opening', 'Opening Stock', '[data-inv=opening]'], ['forecast', 'Forecast', '[data-inv=forecast]'], ['receive', 'Finish Goods Receive', '[data-inv=receive]', () => $('fgVoucher').focus()]]],
@@ -935,7 +975,7 @@ document.addEventListener('mousedown', e => {
 });
 document.addEventListener('click', e => {
   if ((e.ctrlKey || e.metaKey) && newTab(e)) return;
-  const [l, list] = lineAt(e); if (list) { if (list.id !== 'winTable') onlyIn(list); mark(list.id, !e.target.closest('button') && getSelection().isCollapsed, l); }
+  const [l, list] = lineAt(e); if (list) { if (list.id !== 'winTable') onlyIn(list); mark(list.id, !e.target.closest('button, input') && getSelection().isCollapsed, l); }
   let b = e.target.closest('button, tr.tap'); const again = l && clicked === l && e.detail === 2; clicked = l;
   if (list && e.detail && !finger && !e.target.closest('button')) { if (!again) return; b ||= l.querySelector('[data-act=viewRq]'); }
   if (!b) return; const d = b.dataset;
@@ -970,6 +1010,16 @@ $('oCart').addEventListener('input', e => { const x = cart.find(x => x.key === e
 $('oCart').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.cart) { e.preventDefault(); $('oProduct').focus(); } });
 $('oCart').addEventListener('change', drawCart);
 $('oQty').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('oDisc').focus(); $('oDisc').select(); } });
+/* the delivery boxes: what is typed counts at once. Enter and Down go to the next product, Up to the one before, and after the last one Enter goes to CONFIRM DELIVERY */
+$('winTable').addEventListener('input', e => { const id = e.target.dataset.dq; if (!id) return; win.qty.set(id, e.target.value); win.own.add(id); $('fWin').querySelector('.err').textContent = ''; deliverSum(); });
+$('winTable').addEventListener('focusin', e => { if (e.target.dataset.dq) { const tr = e.target.closest('tr'); mark('winTable', false, tr); tr.tabIndex = -1; e.target.select(); } });
+/* a press on a box takes the whole number, so what is typed stands in its place */
+$('winTable').addEventListener('mousedown', e => { if (e.target.dataset.dq && !finger && !e.button) { e.preventDefault(); e.target.focus(); e.target.select(); } });
+$('winTable').addEventListener('click', e => { const x = e.target; if (x.dataset.dq && finger) setTimeout(() => { if (document.activeElement === x) x.select(); }); });
+$('winTable').addEventListener('keydown', e => {
+  if (!e.target.dataset.dq || !['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return; e.preventDefault();
+  const l = $$('[data-dq]', $('winTable')), to = l[l.indexOf(e.target) + (e.key === 'ArrowUp' ? -1 : 1)] || (e.key === 'Enter' && !e.repeat ? $('fWin').querySelector('.btn') : null); to?.focus(); to?.scrollIntoView({ block: 'nearest' });
+});
 /* Esc goes one step back from anywhere: an open list, menu or window closes first (they do that themselves), then the page before is shown. What was typed stays where it is */
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || document.querySelector('dialog[open]')) return;
@@ -1075,7 +1125,7 @@ $('fgVoucher').addEventListener('keydown', e => { if (e.key === 'Enter') { e.pre
 $('autoDl').addEventListener('change', e => keep.set('apex_auto_download', e.target.checked ? '1' : '0'));
 
 /* dates that still hold yesterday move to the new day when the app is left open overnight */
-let day = today(); const DAILY = ['orderDate', 'dDate', 'fgDate', 'stFrom', 'stTo'];
+let day = today(); const DAILY = ['orderDate', 'dDate', 'wDate', 'fgDate', 'stFrom', 'stTo'];
 DAILY.forEach(i => $(i).value = day);
 /* CHOOSE DATES starts from the dates that were on the screen */
 let shown = period(); $('pmPeriod').addEventListener('focus', () => { if ($('pmPeriod').value !== 'own') shown = period(); }); $('pmPeriod').addEventListener('change', () => { if ($('pmPeriod').value === 'own') { if (!$('pmFrom').value && !$('pmTo').value) [$('pmFrom').value, $('pmTo').value] = shown; } else shown = period(); });
