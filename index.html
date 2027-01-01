@@ -10,9 +10,9 @@
 <title>APEX Metal Industries</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://kkdvbwsoqkfrgbwdxeyg.supabase.co" crossorigin>
-<link rel="stylesheet" href="app.css?v=e51249f333">
+<link rel="stylesheet" href="app.css?v=a647e274aa">
 <link rel="stylesheet" href="phone.css?v=c6261f7299">
-<meta name="files" content="f937f8c110">
+<meta name="files" content="48ddf18909">
 <script src="config.js?v=043fe64b68"></script>
 <script src="start.js?v=260518ca73"></script>
 </head>
@@ -109,20 +109,20 @@
     </form>
     <div class="card" id="dlList">
       <div class="head"><h2 id="dlTitle"></h2><div class="row"><span id="dlCount" class="tag"></span><button class="btn xl" data-xls="delivery">EXCEL</button><button class="btn pdf" data-pdf="delivery">PDF</button><button class="btn prn" data-print="delivery">PRINT</button></div></div>
-      <div class="filters"><input id="dlSearch" class="in grow" type="search" placeholder="Search Party / Marketer / Code / Product Name" aria-label="Search deliveries" data-f="delivery"><button class="btn sm dark" data-act="clearDl">CLEAR</button></div>
+      <div class="filters"><span id="dlRange" class="row range"><b id="dlBy" class="lbl">Order From</b><input type="date" id="dlFrom" class="in auto" aria-label="From" data-f="delivery"><b class="lbl">To</b><input type="date" id="dlTo" class="in auto" aria-label="To" data-f="delivery"></span><input id="dlSearch" class="in grow" type="search" placeholder="Search Party / Marketer / Code / Product Name" aria-label="Search deliveries" data-f="delivery"><button class="btn sm dark" data-act="clearDl">CLEAR</button></div>
       <div id="dlTable"></div>
     </div>
 </section>
 
 <section id="tab-report" hidden>
   <div class="card"><h2 id="repTitle"></h2><div class="g2 mt"><label>Marketer Name<span class="combo"><input id="rMarketer" class="in" placeholder="All marketers"></span></label><label>Party Name<span class="combo"><input id="rParty" class="in" placeholder="All parties"></span></label></div>
-  <div class="row mt"><span class="grow"></span><button class="btn sm dark" data-act="clearRep">CLEAR FILTER</button><button class="btn xl" data-xls="report">EXCEL</button><button class="btn pdf" data-pdf="report">PDF</button><button class="btn prn" data-print="report">PRINT</button></div></div>
+  <div class="row mt"><span id="rRange" class="row range"><b class="lbl">Order From</b><input type="date" id="rFrom" class="in auto" aria-label="From" data-f="report"><b class="lbl">To</b><input type="date" id="rTo" class="in auto" aria-label="To" data-f="report"></span><span class="row end"><button class="btn sm dark" data-act="clearRep">CLEAR FILTER</button><button class="btn xl" data-xls="report">EXCEL</button><button class="btn pdf" data-pdf="report">PDF</button><button class="btn prn" data-print="report">PRINT</button></span></div></div>
   <div id="repView"></div>
 </section>
 
 <section id="tab-history" hidden>
   <div class="card"><div class="g2"><label>Marketer Name<span class="combo"><input id="hMarketer" class="in" placeholder="All marketers"></span></label><label>Party Name<span class="combo"><input id="hParty" class="in" placeholder="All parties"></span></label></div>
-  <div class="row mt"><button class="btn sm dark" data-act="clearHis">CLEAR FILTER</button><span class="grow"></span><button class="btn xl" data-xls="history">EXCEL</button><button class="btn pdf" data-pdf="history">PDF</button><button class="btn prn" data-print="history">PRINT</button></div></div>
+  <div class="row mt"><span id="hRange" class="row range"><b class="lbl">Order From</b><input type="date" id="hFrom" class="in auto" aria-label="From" data-f="history"><b class="lbl">To</b><input type="date" id="hTo" class="in auto" aria-label="To" data-f="history"></span><span class="row end"><button class="btn sm dark" data-act="clearHis">CLEAR FILTER</button><button class="btn xl" data-xls="history">EXCEL</button><button class="btn pdf" data-pdf="history">PDF</button><button class="btn prn" data-print="history">PRINT</button></span></div></div>
   <div class="card"><div class="head"><h2>Order History</h2><span id="hisCount" class="tag" role="status"></span></div><div id="hisTiles" class="tiles gap"></div><div id="hisTable"></div></div>
 </section>
 
@@ -172,6 +172,6 @@
 <script src="oldapp.js?v=2d71221846"></script>
 <script src="master.js?v=0868b72ae8"></script>
 <script src="phone.js?v=d7bff5c534"></script>
-<script src="app.js?v=242f7f6dea"></script>
+<script src="app.js?v=fdd8244bde"></script>
 </body>
 </html>
