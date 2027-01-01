@@ -1029,7 +1029,7 @@ function home() {
   const s = $('tab-master'); $$('input[type=search]', s).forEach(i => i.value = ''); limits = {}; changed();
   setTimeout(() => {
     $$('.list,.scroll', s).forEach(x => x.scrollTop = 0);
-    const first = $$('.list,.scroll,.group', s).find(x => x.offsetParent); const y = $('head').offsetHeight + 60; if (first && first.getBoundingClientRect().top < y) scrollBy(0, first.getBoundingClientRect().top - y);
+    const first = $$('.list,.scroll,.group', s).find(x => x.offsetParent); const y = $('head').offsetHeight + $('where').offsetHeight + 30; if (first && first.getBoundingClientRect().top < y) scrollBy(0, first.getBoundingClientRect().top - y);
   }, 80);
 }
 document.addEventListener('submit', e => {
@@ -1174,8 +1174,8 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('offline', () => { document.documentElement.dataset.live = 'off'; toast('No internet. Changes cannot be saved now.', true); }); addEventListener('online', () => user && loadAll().then(() => toast('Connected again')).catch(() => {}));
 
-/* the company name and the menu stay in place while the data scrolls under them */
-new ResizeObserver(() => document.documentElement.style.setProperty('--head', $('head').offsetHeight + 'px')).observe($('head'));
+/* the company name, the menu and the line that tells where the page is stay in place while the data scrolls under them */
+['head', 'where'].forEach(i => new ResizeObserver(() => document.documentElement.style.setProperty('--' + i, $(i).offsetHeight + 'px')).observe($(i)));
 addEventListener('scroll', () => $('head').classList.toggle('stuck', scrollY > 4), { passive: true });
 
 /* ---------- a newer version of this app on the website ---------- */

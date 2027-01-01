@@ -63,13 +63,13 @@ dialog .foot{display:flex;gap:10px;margin-top:20px}dialog .foot .btn{flex:1;bord
 @media(min-width:1000px){.split{grid-template-columns:minmax(320px,1fr) minmax(0,2.6fr)}.split.even{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
 @media(min-width:760px){.recv{grid-template-columns:160px 150px minmax(0,1fr) 120px auto}}
 @media(max-width:600px){.app{padding:8px}.card{padding:14px}.top{padding:14px}h1{font-size:18px}.filters select,.filters .in.auto{flex:1 1 130px}}
-@media(min-width:601px),(min-height:501px){.scroll{max-height:max(260px,min(70vh,100vh - var(--head,0px) - 40px))}}
+@media(min-width:601px),(min-height:501px){.scroll{max-height:max(260px,min(70vh,100vh - var(--head,0px) - var(--where,0px) - 40px))}}
 .btn.alert{background:#ffd43b;color:#3b2a00}
-.freeze{position:sticky;top:0;z-index:60;background:var(--tint);margin:-14px -14px 0;padding:14px 14px 0}.freeze.stuck{box-shadow:0 10px 16px -12px #004d4d80}
+.freeze{position:sticky;top:0;z-index:60;background:var(--tint);margin:-14px -14px 0;padding:14px 14px 0}.freeze.stuck{box-shadow:0 10px 16px -12px #004d4d80}.freeze.stuck~main>.where{box-shadow:4px 0 var(--tint),-4px 0 var(--tint),0 10px 16px -12px #004d4d80}.freeze.stuck:has(~main .where:not([hidden])){box-shadow:none}
 /* the scrollbar's place is always kept, so the heading does not shift between long and short pages */
-html{overflow-y:scroll;scroll-padding-top:calc(var(--head,0px) + 10px)}
+html{overflow-y:scroll;scroll-padding-top:calc(var(--head,0px) + var(--where,0px) + 10px)}
 @media(max-width:600px){.freeze{margin:-8px -8px 0;padding:8px 8px 0}.top{padding:10px 12px;gap:8px;border-radius:14px}.top .brand p,.top .pill{display:none}.top .mark{width:205px;height:48px}.top .btn{min-height:40px;padding:0 14px;font-size:12px}.freeze .tabs{padding:8px 3px 6px}}
-@media(max-height:500px){.freeze{position:static}html{scroll-padding-top:0}}
+@media(max-height:500px){.freeze,main>.where{position:static}html{scroll-padding-top:0}}
 /* dropdown lists in the colours of the app instead of the browser's blue */
 @supports(appearance:base-select){
 select.in,select.in::picker(select){appearance:base-select}
@@ -189,7 +189,8 @@ tr.on td:first-child{box-shadow:inset 5px 0 0 var(--teal)}
 .tabs.main{gap:0}.tabs.main button:focus-visible{outline:3px solid var(--deep);outline-offset:1px}:root:not(.phone) .tabs.main button:focus-visible{outline-color:transparent}.tabs.main button{min-height:48px;padding:0 34px;font-size:15px;letter-spacing:.3px;border-radius:0}
 .tabs.main button:first-child{border-radius:12px 0 0 12px}.tabs.main button:last-child{border-radius:0 12px 12px 0}.tabs.main button+button{border-left-width:0}
 .blank body,.blank .freeze{background:#fff}
-.where{margin:2px 4px 10px;font-size:13px;font-weight:500;color:var(--mute);white-space:pre-wrap}
+/* where the page is in the menus: it stays under the main names while the page goes in under it */
+.where{position:sticky;top:calc(var(--head,0px) - 1px);z-index:55;margin:0;padding:3px 4px 10px;background:var(--tint);box-shadow:4px 0 var(--tint),-4px 0 var(--tint);font-size:13px;font-weight:500;color:var(--mute);white-space:pre-wrap}
 /* the main names one under another, joined like the rows of a sheet. Pressing one opens its lines right under it */
 .menu.mega{width:var(--menu,226px);min-width:0;padding:0;border:1.5px solid var(--teal);border-radius:10px}.mega.size{width:max-content!important}.mega.size .sub{display:block!important}
 .mega button{min-height:44px;padding:0 12px 0 22px;border-radius:0;border-bottom:1px solid var(--line)}.mega button::after{display:none}.mega b{flex:1;font-size:15px;font-weight:500}
