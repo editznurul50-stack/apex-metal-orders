@@ -327,7 +327,7 @@ function deliverSum() {
 /* the window of one order stays open while its products are changed, and shows every change */
 let win = null;
 function drawWin() {
-  if (!win) return; const d = $('win'), y = win.y ?? (d.querySelector('.scroll')?.scrollTop || 0), focus = win.y !== undefined || !d.open || $('winTable').contains(document.activeElement), show = () => { if (!d.open) d.showModal(); const s = d.querySelector('.scroll'); if (s) s.scrollTop = y; mark('winTable', focus); }; win.y = undefined; $('winTable').dataset.kind = win.kind; $('fWin').hidden = win.kind !== 'deliver';
+  if (!win) return; const d = $('win'), y = win.y ?? (d.querySelector('.scroll')?.scrollTop || 0), focus = win.y !== undefined || !d.open || $('winTable').contains(document.activeElement), show = () => { if (!d.open) d.showModal(); const s = d.querySelector('.scroll'); if (s) s.scrollTop = y; mark('winTable', focus); }; win.y = undefined; $('winTable').dataset.kind = win.kind; $('fWin').hidden = $('wDateBox').hidden = win.kind !== 'deliver';
   if (win.kind === 'deliver') return deliverWin() ? show() : shutWin();
   if (win.kind === 'history') return historyWin() ? show() : shutWin();
   if (win.kind === 'pending') return pendingWin() ? show() : shutWin();
@@ -1020,6 +1020,7 @@ $('winTable').addEventListener('keydown', e => {
   if (!e.target.dataset.dq || !['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return; e.preventDefault();
   const l = $$('[data-dq]', $('winTable')), to = l[l.indexOf(e.target) + (e.key === 'ArrowUp' ? -1 : 1)] || (e.key === 'Enter' && !e.repeat ? $('fWin').querySelector('.btn') : null); to?.focus(); to?.scrollIntoView({ block: 'nearest' });
 });
+$('wDate').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('winTable').querySelector('[data-dq]')?.focus(); } }); $('wDate').addEventListener('input', () => { $('fWin').querySelector('.err').textContent = ''; });
 /* Esc goes one step back from anywhere: an open list, menu or window closes first (they do that themselves), then the page before is shown. What was typed stays where it is */
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || document.querySelector('dialog[open]')) return;
