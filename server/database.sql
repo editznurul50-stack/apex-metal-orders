@@ -151,11 +151,19 @@ declare done numeric;
 begin
   if public.apex_bulk() then return new; end if;
   select coalesce(sum(qty), 0) into done from public.apex_deliveries where order_id = old.id;
-  if done > 0 and new.product_id <> old.product_id then raise exception 'The product cannot change after a delivery.'; end if;
   if new.qty < done then raise exception 'Order quantity cannot be less than the delivered quantity (%).', trim_scale(done); end if;
   return new;
 end $$;
 create trigger guard before update on public.apex_orders for each row execute function public.apex_guard_order();
+-- a wrong product can be corrected also after a delivery: what was delivered then counts for the new product, so its stock has to be enough
+create function public.apex_guard_order_product() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if public.apex_bulk() then return null; end if;
+  if exists (select 1 from public.apex_deliveries where order_id = new.id) then perform public.apex_check_stock(new.product_id); end if;
+  return null;
+end $$;
+create trigger guard_product after update of product_id on public.apex_orders for each row when (old.product_id is distinct from new.product_id) execute function public.apex_guard_order_product();
 
 -- activity log
 create function public.apex_log() returns trigger

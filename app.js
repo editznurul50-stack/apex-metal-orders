@@ -53,6 +53,8 @@ const drop = (t, id) => { DB[t].delete(id); changed(); };
 let pending;
 function changed() { V = null; clearTimeout(pending); pending = setTimeout(render, 30); }
 
+/* what a party ordered on one day is one order */
+const billKey = (date, party) => date + '|' + party;
 /* everything the screens show is worked out here, once per change */
 function view() {
   if (V) return V;
@@ -66,7 +68,7 @@ function view() {
     const p = prods.get(o.product_id) || { code: '?', name: '?', out: [], pend: 0 }, pa = byParty.get(o.party_id) || { name: '?', marketer: '?' }, ds = done.get(o.id) || [];
     const qty = +o.qty, del = sum(ds, d => +d.qty), pend = r3(qty - del), price = +o.price, disc = +o.discount_pct, after = price * (1 - disc / 100);
     ds.forEach(d => p.out.push(d)); p.pend = r3(p.pend + pend);
-    return { id: o.id, i, bill: o.order_date + '|' + o.party_id, date: o.order_date, party: pa.name, party_id: o.party_id, marketer: pa.marketer, marketer_id: pa.marketer_id, code: p.code, name: p.name, product_id: o.product_id, qty, del, pend, price, disc, after, value: pend * after, note: o.note, ds };
+    return { id: o.id, i, bill: billKey(o.order_date, o.party_id), date: o.order_date, party: pa.name, party_id: o.party_id, marketer: pa.marketer, marketer_id: pa.marketer_id, code: p.code, name: p.name, product_id: o.product_id, qty, del, pend, price, disc, after, value: pend * after, note: o.note, ds };
   });
   prods.forEach(p => p.stock = r3(p.opening + sum(p.recv, r => +r.qty) - sum(p.out, d => +d.qty)));
   const bills = new Map(); orders.forEach(o => { const b = bills.get(o.bill); if (b) b.push(o); else bills.set(o.bill, [o]); }); bills.forEach(b => b.sort((x, y) => byCode(x.code, y.code) || x.i - y.i));
@@ -345,7 +347,7 @@ function drawWin() {
   const all = view().bills.get(win.key)?.filter(o => win.kind === 'order' || win.edit || o.pend > 0 === win.pend), acts = f => win.edit ? [['Action', 'c', f]] : []; /* only the pages of the Edit Manager can change something */ if (!all?.length) return backWin(); $('winTiles').innerHTML = ''; $('winTotal').hidden = false;
   const [b] = bills(all), order = win.kind === 'order', code = ['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'];
   const name = more => ['Product Name', 'l', o => `${esc(o.name)}${order ? note(o) : ''}<small class="under">${more(o)}</small>`], qty = [['Order Qty', 'c', o => q(o.qty, 't')], [order ? 'Delivered' : 'Del Qty', 'c', o => q(o.del, 'l')], [order ? 'Pending' : 'Pend Qty', 'c', o => q(o.pend, o.pend > 0 ? 'p' : 'l')]], short = o => `Order ${num(o.qty)}<br>Delivered ${num(o.del)}`;
-  $('winTitle').textContent = b.party; $('winInfo').innerHTML = [['Order Date', dmy(b.date)], ['Marketer', b.marketer], ['Products', items(b)], ...(order ? [] : [['Last Delivery', dmy(b.last) || '-']])].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('') + (order ? '' : `<div>${status(b)}</div>`);
+  $('winTitle').textContent = b.party; $('winInfo').innerHTML = [['Order Date', dmy(b.date)], ['Marketer', b.marketer], ['Products', items(b)], ...(order ? [] : [['Last Delivery', dmy(b.last) || '-']])].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('') + (order ? win.edit ? btn('EDIT PARTY / DATE', 'editBill', win.key) : '' : `<div>${status(b)}</div>`);
   $('winTable').innerHTML = table('win', order
     ? [code, name(o => `${short(o)}<br>Price ${num(o.price)}<br>Disc ${num(o.disc)}%<br>Value ${money(o.value)}`), ...qty, ['Price', 'c', o => num(o.price)], ['Disc %', 'c', o => `<span class="q l">${num(o.disc)}%</span>`], ['After Disc', 'c', o => money(o.after)], ['Pending Value', 'r', o => `<b>${money(o.value)}</b>`], ...acts(o => `<div class="row">${btn('EDIT', 'editOrder', o.id)}${btn('X', 'delOrder', o.id, 'red')}</div>`)]
     : [code, name(o => `${short(o)}${o.ds.length ? `<br>Last ${dmy(last([o]))}` : ''}`), ...qty, ['Last Delivery', 'c', o => dmy(last([o])) || none, 'nw'], ['Status', 'c', status], ...acts(o => btn('EDIT', 'editDelivery', o.id))], b.rows, '', win.back && (() => null)); /* opened from a product, that product is marked */
@@ -572,6 +574,8 @@ const shut = () => $('dlg').open && $('dlg').close();
 const field = (id, label, v, a = '') => `<label>${label}<input id="${id}" class="in" value="${esc(v)}" ${a}></label>`, numeric = 'type="number" inputmode="decimal" step="any" min="0" required';
 const sure = (title, text, ok, f) => dialog(title, `<p class="muted">${text}</p>`, { ok, danger: true, save: f });
 const order = id => view().orders.find(o => o.id === id);
+/* the open window stays with its order when the party or the date of that order changes */
+const follow = (key, row) => { if (win?.kind === 'order' && win.key === key) win.key = billKey(row.order_date, row.party_id); };
 
 const act = {
   async update() { /* the files kept on this device are renewed first, then the page opens again */
@@ -586,10 +590,35 @@ const act = {
   clearDl() { empty('dlSearch', 'dlFrom', 'dlTo'); render(); }, clearRep() { combos.rMarketer.set(null); combos.rParty.set(null); empty('rFrom', 'rTo'); render(); }, clearHis() { combos.hMarketer.set(null); combos.hParty.set(null); empty('hFrom', 'hTo'); render(); },
   clearFg() { ['fgFrom', 'fgTo', 'fgSearch'].forEach(i => $(i).value = ''); render(); }, clearRq() { ['rqFrom', 'rqTo', 'rqSearch'].forEach(i => $(i).value = ''); $('rqMode').value = rqView === 'party' ? 'only' : 'all'; $('rqFc').value = 'with'; render(); }, clearPm() { combos.pmProduct.set(null); $('pmPeriod').value = 'month'; $('pmBy').value = 'day'; $('pmFrom').value = $('pmTo').value = ''; render(); }, viewProduct(id) { combos.pmProduct.set(prItems().find(p => p.id === id)); render(); scrollTo(0, 0); },
   clearSt() { ['stFrom', 'stTo', 'stSearch'].forEach(i => $(i).value = ''); render(); },
+  /* everything of one product in an order can change, also the product itself. A new product brings its own price, and what was delivered goes over to it, so the stock of both follows */
   editOrder(id) {
-    const o = order(id);
-    dialog('Edit Order', `<div class="info">${esc(o.party)} | ${esc(o.code)} - ${esc(o.name)}<br>Order ${num(o.qty)} | Delivered ${num(o.del)} | Pending ${num(o.pend)}</div><div class="g2">${field('eQty', 'Order Qty', o.qty, numeric)}${field('eDate', 'Order Date', o.date, 'type="date" required')}${field('ePrice', 'Price', o.price, numeric)}${field('eDisc', 'Discount %', o.disc, numeric + ' max="100"')}</div><label>Order Note / Offer<textarea id="eNote" class="in" rows="2" maxlength="2000">${esc(o.note)}</textarea></label>`,
-      { save: async () => { need(nq('eQty') > 0, 'Enter the quantity.', 'eQty'); put('orders', await run(sb.from('apex_orders').update({ qty: nq('eQty'), order_date: $('eDate').value, price: nq('ePrice'), discount_pct: nq('eDisc') || 0, note: $('eNote').value.trim() }).eq('id', id).select())); return 'Order changed'; } });
+    const o = order(id), was = prItems().find(p => p.id === o.product_id);
+    dialog('Edit Order', `<div class="info">${esc(o.party)} | ${esc(o.marketer)}<br>Order ${num(o.qty)} | Delivered ${num(o.del)} | Pending ${num(o.pend)}</div><label>Product Code / Name<span class="combo"><input id="eOrPr" class="in" placeholder="Type a code or name, then Enter"></span></label><p id="eOrSay" class="info" role="status" hidden></p><div class="g2">${field('eQty', 'Order Qty', o.qty, numeric + ' autofocus')}${field('ePrice', 'Price', o.price, numeric)}${field('eDisc', 'Discount %', o.disc, numeric + ' max="100"')}${field('eDate', 'Order Date', o.date, 'type="date" required')}</div><label>Order Note / Offer<textarea id="eNote" class="in" rows="2" maxlength="2000">${esc(o.note)}</textarea></label>`,
+      { side: true, save: async () => {
+        const pr = combos.eOrPr.get(), now = order(id); need(now, 'This product is no longer in the order. Close this and look again.'); need(pr, 'Select a product from the list.', 'eOrPr'); need(nq('eQty') > 0, 'Enter the quantity.', 'eQty');
+        need(nq('eQty') >= now.del, `${num(now.del)} pcs are already delivered. The quantity cannot be less.`, 'eQty');
+        const alone = view().bills.get(now.bill).length === 1, v = { qty: nq('eQty'), order_date: $('eDate').value, price: nq('ePrice'), discount_pct: nq('eDisc') || 0, note: $('eNote').value.trim() }; if (pr.id !== now.product_id) Object.assign(v, { product_id: pr.id, default_price: +DB.products.get(pr.id).price });
+        const rows = await run(sb.from('apex_orders').update(v).eq('id', id).select()); need(rows.length, 'This product is no longer in the order. Close this and look again.'); if (alone) follow(now.bill, rows[0]); put('orders', rows); return 'Order changed';
+      } });
+    const say = x => {
+      const p = x && x.id !== o.product_id && view().prods.get(x.id), twice = p && view().bills.get(o.bill)?.some(y => y.id !== id && y.product_id === p.id); $('eOrSay').hidden = !p; $('fDlg').querySelector('.err').textContent = '';
+      if (p) $('eOrSay').innerHTML = `${esc(o.code)} changes to ${esc(p.code)}. The price is now ${num(p.price)}.${o.del > 0 ? `<br>The ${num(o.del)} pcs already delivered will count for ${esc(p.code)}. Its stock is ${num(p.stock)}.` : ''}${twice ? `<br>${esc(p.code)} is already in this order.` : ''}`;
+    };
+    combo('eOrPr', { items: prItems, pick: x => { $('ePrice').value = x.id === o.product_id ? o.price : +DB.products.get(x.id).price; say(x); $('eQty').focus(); $('eQty').select(); }, clear: () => say() }); combos.eOrPr.set(was); $('eQty').select();
+  },
+  /* the party, the date and the discount of a whole order. Its products and deliveries stay as they are */
+  editBill(key) {
+    const all = view().bills.get(key); if (!all) return; const o = all[0], same = all.every(x => x.disc === o.disc);
+    dialog('Edit Party and Date', `<div class="info">${esc(o.party)} | ${esc(o.marketer)}<br>Order Date ${dmy(o.date)} | ${many(all.length, 'Product')}</div><label>Marketer Name<span class="combo"><input id="eOrMk" class="in" placeholder="Type, then Arrow + Enter"></span></label><label>Party Name<span class="combo"><input id="eOrPa" class="in" placeholder="Type, then Arrow + Enter"></span></label><div class="g2 mt">${field('eOrDate', 'Order Date', o.date, 'type="date" required')}${field('eOrDisc', 'Discount % of all products', same ? o.disc : '', `type="number" inputmode="decimal" step="any" min="0" max="100" placeholder="${same ? '' : 'Different'}"`)}</div><p id="eOrSay" class="info" role="status" hidden></p><p class="muted mt">This changes ${all.length === 1 ? 'the product' : `all ${num(all.length)} products`} of this order.${same ? '' : ' Leave the discount empty to keep the discount of each product.'}</p>`,
+      { side: true, save: async () => {
+        const pa = combos.eOrPa.get(), date = $('eOrDate').value, text = $('eOrDisc').value.trim(), now = view().bills.get(key); need(now, 'This order is no longer there. Close this and look again.'); need(pa, 'Select a party from the list.', 'eOrPa'); need(date, 'Enter the date.', 'eOrDate');
+        const v = { party_id: pa.id, order_date: date }; if (text) v.discount_pct = nq('eOrDisc');
+        const rows = await run(sb.from('apex_orders').update(v).in('id', now.map(x => x.id)).select()); need(rows.length, 'This order is no longer there. Close this and look again.'); follow(key, rows[0]); put('orders', rows); return 'Order changed';
+      } });
+    const say = () => { const pa = combos.eOrPa.get(), k = pa && billKey($('eOrDate').value, pa.id), p = pa && DB.parties.get(pa.id), lines = []; if (pa && pa.id !== o.party_id && +p.discount_pct !== nq('eOrDisc')) lines.push(`The discount kept with ${esc(p.name)} is ${num(p.discount_pct)}%.`); if (k && k !== key && view().bills.has(k)) lines.push('This party already has an order on this date. The two will stand as one order.'); $('eOrSay').innerHTML = lines.join('<br>'); $('eOrSay').hidden = !lines.length; $('fDlg').querySelector('.err').textContent = ''; };
+    combo('eOrMk', { items: mkItems, pick: x => { const pa = combos.eOrPa.get(); if (pa && DB.parties.get(pa.id).marketer_id !== x.id) combos.eOrPa.set(null); say(); $('eOrPa').focus(); }, clear: () => { combos.eOrPa.set(null); say(); } });
+    combo('eOrPa', { items: paItems(() => combos.eOrMk.get()), pick: x => { combos.eOrMk.set(mkItems().find(m => m.id === DB.parties.get(x.id).marketer_id)); say(); $('eOrDate').focus(); }, clear: say });
+    combos.eOrMk.set(mkItems().find(m => m.id === o.marketer_id)); combos.eOrPa.set({ id: o.party_id, label: o.party }); ['eOrDate', 'eOrDisc'].forEach(i => $(i).addEventListener('input', say));
   },
   /* the whole order at once, also the products that a search or filter hides. What was delivered stays, because the stock counts on it */
   delBill(key) {
