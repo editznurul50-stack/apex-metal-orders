@@ -296,32 +296,32 @@ function voucherWin() {
   $('winTable').innerHTML = table('win', [['Code', 'l', x => `<span class="code">${esc(x.code)}</span>`, 'nw'], ['Product Name', 'l', x => esc(x.name)], [slip ? 'Received' : 'Qty', 'c', x => q(x.qty, slip ? 'g' : 't')], ...(slip ? [] : [['Action', 'c', x => `<div class="row">${btn('EDIT', 'editReceive', x.id)}${btn('X', 'delReceive', x.id, 'red')}</div>`]])], v.rows, '', slip && (() => null));
   $('winTotal').innerHTML = `<span>Total Qty: <b>${num(v.qty)}</b></span>`; return true;
 }
-/* Pending Delivery of the Entry Manager: all products of one order that are still to deliver, each with a box for what goes out now. The boxes start with everything that is pending, as far as the stock goes.
-   A box that was not changed follows the pending quantity and the stock, also when another computer changes them. What was typed stays */
+/* Pending Delivery of the Entry Manager: all products of one order that are still to deliver, each with a box for what goes out now. The boxes start with everything that is pending, so one press delivers the whole order. A box that the stock is too small for is red from the start.
+   A box that was not changed follows the pending quantity, also when another computer changes it. What was typed stays */
 function openDeliver(key) { win = { kind: 'deliver', key, qty: new Map(), own: new Set(), ids: new Map() }; limits.win = Infinity; $('fWin').querySelector('.err').textContent = ''; drawWin(); if (win && !finger) $('winTable').querySelector('[data-dq]')?.focus(); }
 const toDeliver = () => (view().bills.get(win.key) || []).filter(o => o.pend > 0), boxQty = o => Number(win.qty.get(o.id)) || 0;
 function deliverWin() {
-  const rows = toDeliver(); if (!rows.length) return false; const [b] = bills(rows), some = rows.some(o => o.del > 0), left = new Map(), stock = o => view().prods.get(o.product_id)?.stock || 0;
-  rows.forEach(o => { const have = left.get(o.product_id) ?? stock(o); if (!win.own.has(o.id)) win.qty.set(o.id, String(Math.max(0, Math.min(o.pend, have)))); left.set(o.product_id, r3(have - boxQty(o))); });
+  const rows = toDeliver(); if (!rows.length) return false; const [b] = bills(rows), some = rows.some(o => o.del > 0), stock = o => view().prods.get(o.product_id)?.stock || 0;
+  rows.forEach(o => { if (!win.own.has(o.id)) win.qty.set(o.id, String(o.pend)); });
   $('winTitle').textContent = b.party; $('winTiles').innerHTML = ''; $('winTotal').hidden = false; $('winTable').dataset.part = some;
   $('winInfo').innerHTML = [['Order Date', dmy(b.date)], ['Marketer', b.marketer], ['Products', items(b)], ...(b.last ? [['Last Delivery', dmy(b.last)]] : [])].map(([t, v]) => `<div><small>${t}</small><b>${esc(v)}</b></div>`).join('');
   const html = table('win', [['Code', 'l', o => `<span class="code">${esc(o.code)}</span>`, 'nw'], ['Product Name', 'l', o => `${esc(o.name)}${note(o)}<small class="under">Stock ${num(stock(o))}${some ? `<br>Order ${num(o.qty)}<br>Delivered ${num(o.del)}` : ''}</small>`], ['Stock', 'c', o => q(stock(o), stock(o) < o.pend ? 'p' : 'l')], ['Order Qty', 'c', o => q(o.qty, 't')], ...(some ? [['Delivered', 'c', o => q(o.del, 'l')], ['Pending', 'c', o => q(o.pend, 'p')]] : []), ['Delivery Qty', 'c', o => `<input class="in" type="number" inputmode="decimal" min="0" step="any" data-dq="${esc(o.id)}" aria-label="Delivery Qty of ${esc(o.code)}">`]], rows, '');
   if (html !== win.html) { const was = document.activeElement.dataset.dq; win.html = html; $('winTable').innerHTML = html; if (was) $$('[data-dq]', $('winTable')).find(x => x.dataset.dq === was)?.focus(); } /* not drawn again under the fingers */
   $$('[data-dq]', $('winTable')).forEach(x => { const v = win.qty.get(x.dataset.dq); if (x.value !== v && !x.validity.badInput) x.value = v; }); deliverSum(); return true;
 }
-/* why the boxes cannot be saved as they are: [the line, the reason], or nothing */
+/* the boxes that cannot be saved as they are: [the line, the reason] for each */
 function deliverWrong(rows) {
   const out = new Map();
-  for (const o of rows) {
+  return rows.map(o => {
     const n = boxQty(o), box = $$('[data-dq]', $('winTable')).find(x => x.dataset.dq === o.id), all = r3((out.get(o.product_id) || 0) + n), have = view().prods.get(o.product_id)?.stock || 0; out.set(o.product_id, all);
     if (box?.validity.badInput || n < 0) return [o, `Enter the delivery quantity of ${o.code}. Enter 0 if it is not delivered now.`];
     if (n > o.pend) return [o, `Only ${num(o.pend)} pcs of ${o.code} are pending.`];
     if (n > 0 && all > have) return [o, have > 0 ? `Only ${num(have)} pcs of ${o.code} are in stock.` : `${o.code} is not in stock. Enter 0.`];
-  }
+  }).filter(Boolean);
 }
 function deliverSum() {
-  const rows = toDeliver(), now = sum(rows, boxQty), all = sum(rows, o => o.pend), bad = deliverWrong(rows)?.[0].id;
-  $$('[data-dq]', $('winTable')).forEach(x => x.classList.toggle('bad', x.dataset.dq === bad));
+  const rows = toDeliver(), now = sum(rows, boxQty), all = sum(rows, o => o.pend), bad = new Set(deliverWrong(rows).map(([o]) => o.id));
+  $$('[data-dq]', $('winTable')).forEach(x => x.classList.toggle('bad', bad.has(x.dataset.dq)));
   $('winTotal').innerHTML = `<span>Pending Qty: ${num(all)}</span><span>Delivery Now: <b>${num(now)}</b></span><span>Left After: ${num(Math.max(0, all - now))}</span>`;
 }
 /* the window of one order stays open while its products are changed, and shows every change */
@@ -537,7 +537,7 @@ const forms = {
   },
   /* all products of the window in one request: it saves all of them or none. Each line keeps its own id, so pressing again after a lost connection cannot save it twice */
   fWin: async () => {
-    const w = win, rows = toDeliver(), date = $('wDate').value, party = rows[0]?.party, wrong = deliverWrong(rows); if (wrong) { $$('[data-dq]', $('winTable')).find(x => x.dataset.dq === wrong[0].id)?.focus(); throw new Error(wrong[1]); }
+    const w = win, rows = toDeliver(), date = $('wDate').value, party = rows[0]?.party, wrong = deliverWrong(rows); if (wrong.length) { $$('[data-dq]', $('winTable')).find(x => x.dataset.dq === wrong[0][0].id)?.focus(); throw new Error(wrong.slice(0, 3).map(x => x[1]).join(' ') + (wrong.length > 3 ? ` And ${num(wrong.length - 3)} more red boxes.` : '')); }
     const give = rows.filter(o => boxQty(o) > 0); need(give.length, 'Enter the quantity of at least one product.'); need(date, 'Select the delivery date.', 'wDate'); need(date <= today(), 'The delivery date is in the future.', 'wDate');
     const sent = give.map(o => { if (!w.ids.has(o.id)) w.ids.set(o.id, crypto.randomUUID()); return { id: w.ids.get(o.id), order_id: o.id, delivery_date: date, qty: boxQty(o) }; }), { data, error } = await sb.from('apex_deliveries').insert(sent).select();
     if (error) {
